@@ -1,0 +1,139 @@
+# 開発環境
+
+開発環境の準備、起動の仕方、よく使う手順。
+
+## 要るもの
+
+- .NET SDK 10
+- Node.js 24 以上
+- Docker Desktop（PostgreSQL と Mailpit を動かす）
+- エディターは VS Code。リポジトリを開くと、勧める拡張機能（`.vscode/extensions.json`）を入れるよう案内される。
+  - C# Dev Kit: C# の編集、ビルド、デバッグ、テスト
+  - REST Client: `.http` ファイルで API を試す
+
+## 最初の準備
+
+1. ツールを入れる（リポジトリのルートで）。`dotnet-ef` がリポジトリのローカルツールとして入る。
+
+   ```
+   dotnet tool restore
+   ```
+
+2. 開発用のデータベースのパスワードを決め、`.env` に書く。パスワードはリポジトリに入れない。
+
+   リポジトリのルートで `.env.example` を `.env` に写し、`POSTGRES_PASSWORD` に書く。`.env` は `.gitignore` で除いてある。`compose.yaml` と Frost.Web.Bff の両方が、ここから読む。`compose.yaml` は、書いていないと起動しない。
+
+   パスワードは、PostgreSQL を最初に起動したときにデータベースに保存される。あとで `.env` を変えても、データベースのパスワードは変わらない。変えるときは、`docker compose down -v` でデータごと消してから起動し直す。
+
+3. web の依存パッケージを入れる。
+
+   ```
+   cd web
+   npm install
+   ```
+
+## 起動
+
+1. PostgreSQL と Mailpit を起動する（リポジトリのルートで）。
+
+   ```
+   docker compose up -d
+   ```
+
+2. データベースの表を作る、または最新にする。
+
+   ```
+   cd server
+   dotnet ef database update --project Frost.Core --startup-project Frost.Web.Bff
+   ```
+
+3. サーバー（Frost.Web.Bff）を起動する。http://localhost:5070 で動く。
+
+   ```
+   cd server
+   dotnet run --project Frost.Web.Bff
+   ```
+
+4. 画面を起動する。http://localhost:5173 で動く。
+
+   ```
+   cd web
+   npm run dev
+   ```
+
+## 動いているもの
+
+| もの | URL | 用途 |
+|---|---|---|
+| Frost.Web.Bff | http://localhost:5070 | web 用の入口 |
+| OpenAPI | http://localhost:5070/openapi/v1.json | API の仕様。開発中だけ出す |
+| web | http://localhost:5173 | 画面 |
+| PostgreSQL | localhost:5432 | データベース |
+| Mailpit | http://localhost:8025 | 送ったメールを見る。SMTP は localhost:1025 |
+
+API を手で試すときは、`server/Frost.Web.Bff/Frost.Web.Bff.http` を VS Code の REST Client などで開く。
+
+## 設定
+
+Frost.Web.Bff の設定は `appsettings.json`、`appsettings.Development.json`、`.env`（開発中だけ）、環境変数から読む。あとのものが前のものを上書きする。
+
+`.env` は、リポジトリのルートにあるものを INI ファイルとして読む（`Program.cs`）。そのため、書けるのは `KEY=値` の形だけ。`export` や `${VAR}` は使えない。
+
+| 名前 | 内容 | 開発中の置き場所 |
+|---|---|---|
+| `ConnectionStrings:Frost` | PostgreSQL への接続文字列。開発中はパスワードを含めない | appsettings.Development.json |
+| `POSTGRES_PASSWORD` | 開発用のデータベースのパスワード。接続文字列にパスワードがないとき、開発中だけ足す | `.env` |
+| `Frost:WebBaseUrl` | web の画面の URL。メールに載せるリンクに使う | appsettings.Development.json |
+| `Smtp:Host`、`Smtp:Port` | メールの送り先 | appsettings.Development.json（Mailpit） |
+| `Smtp:Security` | `None`、`StartTls`、`SslOnConnect`、`Auto` のどれか | appsettings.Development.json |
+| `Smtp:UserName`、`Smtp:Password` | SMTP の認証。要らなければ書かない | 本番では環境変数など。リポジトリに入れない |
+| `Smtp:From` | 送り主 | appsettings.Development.json |
+
+パスワードやトークンは、設定ファイルに書かない。開発中は `.env`、本番では環境変数などに置く。
+
+## データベースの表を変える
+
+エンティティや `FrostDbContext` を変えたら、マイグレーションを作って反映する。マイグレーションは `server/Frost.Core/Data/Migrations/` に入る。
+
+```
+cd server
+dotnet ef migrations add <変更の名前> --project Frost.Core --startup-project Frost.Web.Bff --output-dir Data/Migrations
+dotnet ef database update --project Frost.Core --startup-project Frost.Web.Bff
+```
+
+あわせて、表の形の一覧 [schema.sql](schema.sql) を書き直す。schema.sql は、EF Core のモデルから書き出した、すべての表の `CREATE TABLE` で、Identity から受け継いだ列も含む。手では書き換えない。
+
+```
+cd server
+FROST_UPDATE_SCHEMA=1 dotnet test        # bash
+$env:FROST_UPDATE_SCHEMA=1; dotnet test  # PowerShell（終わったら Remove-Item env:FROST_UPDATE_SCHEMA）
+```
+
+書き直し忘れると、テスト（`SchemaTests`）が失敗する。
+
+まだコミットしていないマイグレーションを取り消すときは `dotnet ef migrations remove`（同じ `--project` と `--startup-project` を付ける）。
+
+表や列の名前は、`UseSnakeCaseNamingConvention` で snake_case になる（例: `NormalizedEmail` は `normalized_email`）。SQL を直接書くときは、この名前を使う。
+
+## テスト
+
+```
+cd server
+dotnet test
+```
+
+テストは `server/Frost.Core.Tests/`（xUnit）にある。
+
+## サーバーのコードの置き場所
+
+| 場所 | 中身 |
+|---|---|
+| `Frost.Core/Users/` | エンティティ（User） |
+| `Frost.Core/Data/` | `FrostDbContext`、インデックス（`Indexes.cs`）、外部キーの削除の動き（`ForeignKeys.cs`）、Identity の表の名前（`IdentityTables.cs`）、マイグレーション |
+| `Frost.Core/Accounts/` | アカウントの決まりと処理（登録、確認、ログインの確かめ） |
+| `Frost.Core/Mail/` | メールの送信 |
+| `Frost.Core/Text/` | 文字列の長さの数え方（コードポイント） |
+| `Frost.Core/ServiceCollectionExtensions.cs` | Core の部品の登録（`AddFrostCore`） |
+| `Frost.Web.Bff/Program.cs` | 起動と、Cookie などの入口の設定 |
+| `Frost.Web.Bff/Accounts/` | アカウントの API |
+| `Frost.Core.Tests/` | Core のテスト |

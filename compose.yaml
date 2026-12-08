@@ -1,0 +1,22 @@
+# 開発用。PostgreSQL と Mailpit を手元で動かす。
+# パスワードは .env の POSTGRES_PASSWORD から読む。.env はコミットしない。
+# 書き方は .env.example を見る。
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: frost
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env に POSTGRES_PASSWORD を書いてください（.env.example を見る）}
+      POSTGRES_DB: frost
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+  # 開発用のメールの送り先。送ったメールは外に出ず、http://localhost:8025 で見られる。
+  mail:
+    image: axllent/mailpit
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+volumes:
+  db-data:

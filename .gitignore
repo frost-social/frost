@@ -1,18 +1,10 @@
-node_modules/
-dist/
-tsconfig.build.tsbuildinfo
-.pnpm-store/
-.pnpm/
+# .NET
+bin/
+obj/
+.vs/
+*.user
+
+# 秘密の情報
 .env
-compose.yml
-
-logs
-*.log
-npm-debug.log*
-pnpm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-lerna-debug.log*
-
-*.temp/
-*.tmp/
+.env.*
+!.env.example

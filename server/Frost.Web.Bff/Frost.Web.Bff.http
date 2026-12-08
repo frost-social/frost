@@ -1,0 +1,44 @@
+@host = http://localhost:5070
+
+### 登録
+POST {{host}}/web/account/register
+Content-Type: application/json
+
+{
+  "userName": "frost_user",
+  "email": "user@example.com",
+  "password": "correct horse battery"
+}
+
+### 確認のメールを送り直す
+POST {{host}}/web/account/resend-confirmation
+Content-Type: application/json
+
+{
+  "email": "user@example.com"
+}
+
+### メールアドレスの確認（userId と token は、Mailpit に届いたメールのリンクから写す）
+POST {{host}}/web/account/confirm-email
+Content-Type: application/json
+
+{
+  "userId": "00000000-0000-0000-0000-000000000000",
+  "token": ""
+}
+
+### ログイン
+POST {{host}}/web/account/login
+Content-Type: application/json
+
+{
+  "userNameOrEmail": "frost_user",
+  "password": "correct horse battery",
+  "rememberMe": false
+}
+
+### ログイン中のユーザー
+GET {{host}}/web/account/me
+
+### ログアウト
+POST {{host}}/web/account/logout
