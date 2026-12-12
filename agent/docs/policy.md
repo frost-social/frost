@@ -55,15 +55,15 @@ tools/             開発を助けるスクリプト
 - EF Core で扱う。PostgreSQL 用のプロバイダー（Npgsql.EntityFrameworkCore.PostgreSQL）を使う。
 - 普段は LINQ で書く。タイムラインなど、SQL のほうが分かりやすく速い所だけ、`FromSql` や `SqlQuery` で SQL を直接書く。
 - SQL には、値を必ずパラメーターとして渡す。`Raw` の付くメソッド（`FromSqlRaw` など）に、入力から組み立てた文字列を渡さない。SQL インジェクションを防ぐため。
-- 表の形は EF Core のマイグレーションで管理する。
+- テーブルの形は EF Core のマイグレーションで管理する。
 - `DbContext` とエンティティは `Frost.Core` に置く。
-- 表の定義は、次のように書き分ける。表の定義が散らばって分かりにくくならないよう、置き場所をそろえるため。
+- テーブルの定義は、次のように書き分ける。テーブルの定義が散らばって分かりにくくならないよう、置き場所をそろえるため。
   - 列（長さ、外部キー、削除の動きなど）は、エンティティのクラスに属性で書く。
-  - インデックスは、一意のものも含めて `Frost.Core/Data/Indexes.cs` にだけ書く。`[Index]` 属性は使わない。すべての表のインデックスを 1 か所で見渡し、クエリと見比べて決めるため。
-  - 属性で書けないそのほかの設定（既定値、チェック制約など）は、要る表だけ、表ごとの設定ファイル（`IEntityTypeConfiguration`）に Fluent API で書く。
-  - Identity の表の名前は `Frost.Core/Data/IdentityTables.cs` で変える。
+  - インデックスは、一意のものも含めて `Frost.Core/Data/Indexes.cs` にだけ書く。`[Index]` 属性は使わない。すべてのテーブルのインデックスを 1 か所で見渡し、クエリと見比べて決めるため。
+  - 属性で書けないそのほかの設定（既定値、チェック制約など）は、要るテーブルだけ、テーブルごとの設定ファイル（`IEntityTypeConfiguration`）に Fluent API で書く。
+  - Identity のテーブルの名前は `Frost.Core/Data/IdentityTables.cs` で変える。
 - 外部キーはカスケード削除にしない。すべて `ON DELETE RESTRICT` にする（`Frost.Core/Data/ForeignKeys.cs` で一括で当てる。例外は作れない）。親の行を消すと、知らないうちに子の行までまとめて消えることを防ぐため。親を消すときは、子の行を先に、処理の中で明示的に消す。
-- すべての表の形は、EF Core のモデルから書き出した [schema.sql](schema.sql) で読める。表の定義を変えたら書き直す。書き直し忘れはテストで分かる。
+- すべてのテーブルの形は、EF Core のモデルから書き出した [schema.sql](schema.sql) で読める。テーブルの定義を変えたら書き直す。書き直し忘れはテストで分かる。
 
 ## 最初に作る機能
 

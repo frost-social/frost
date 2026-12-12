@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Frost.Core.Data;
 
 /// <summary>
-/// すべての表のインデックス。一意のものも含めて、インデックスはここにだけ書く（[Index] 属性は使わない）。
+/// すべてのテーブルのインデックス。一意のものも含めて、インデックスはここにだけ書く（[Index] 属性は使わない）。
 /// </summary>
 public static class Indexes
 {

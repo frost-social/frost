@@ -1,6 +1,6 @@
 -- このファイルは自動で作られる。手で書き換えない。
--- EF Core のモデル（server/Frost.Core）から書き出した、すべての表の形。
--- 書き直し方は agent/docs/development.md の「データベースの表を変える」を見る。
+-- EF Core のモデル（server/Frost.Core）から書き出した、すべてのテーブルの形。
+-- 書き直し方は agent/docs/development.md の「テーブルの定義を変える」を見る。
 
 CREATE TABLE roles (
     id uuid NOT NULL,

@@ -62,7 +62,7 @@ Frost.Web.Bff の `/web/account` にある。誤りは Problem Details（RFC 945
 - 登録やログイン、メールの送り直しを、短い間に何度も呼ばれたときの制限（レート制限）。
 - パスワードを忘れたときの再設定。
 - プロフィール（表示名、自己紹介）を変える API。
-- アカウントの削除。外部キーはカスケード削除にしないので、ユーザーを消す前に、Identity の表（`user_tokens`、`user_logins`、`user_claims`、`user_roles`）の行を先に消す必要がある。`UserManager.DeleteAsync` はこれをしないので、そのまま呼ぶと失敗する。
+- アカウントの削除。外部キーはカスケード削除にしないので、ユーザーを消す前に、Identity のテーブル（`user_tokens`、`user_logins`、`user_claims`、`user_roles`）の行を先に消す必要がある。`UserManager.DeleteAsync` はこれをしないので、そのまま呼ぶと失敗する。
 
 ## メールの送信
 

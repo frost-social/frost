@@ -5,8 +5,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Frost.Core.Data;
 
 /// <summary>
-/// Identity の表の名前を、AspNetUsers などから短い名前に変える。
-/// Identity は表の名前を Fluent API で決めていて、属性より優先されるため、ここでも Fluent API で上書きする。
+/// Identity のテーブルの名前を、AspNetUsers などから短い名前に変える。
+/// Identity はテーブルの名前を Fluent API で決めていて、属性より優先されるため、ここでも Fluent API で上書きする。
 /// </summary>
 public static class IdentityTables
 {

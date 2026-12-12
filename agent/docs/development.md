@@ -46,7 +46,7 @@
    docker compose up -d
    ```
 
-2. データベースの表を作る、または最新にする。`-- --environment Development` は、開発中の設定（`.env` のパスワードなど）で動かすために付ける。
+2. データベースのテーブルを作る、または最新にする。`-- --environment Development` は、開発中の設定（`.env` のパスワードなど）で動かすために付ける。
 
    ```
    cd server
@@ -97,7 +97,7 @@ Frost.Web.Bff の設定は `appsettings.json`、`appsettings.Development.json`�
 
 パスワードやトークンは、設定ファイルに書かない。開発中は `.env`、本番では環境変数などに置く。
 
-## データベースの表を変える
+## テーブルの定義を変える
 
 エンティティや `FrostDbContext` を変えたら、マイグレーションを作って反映する。マイグレーションは `server/Frost.Core/Data/Migrations/` に入る。
 
@@ -107,7 +107,7 @@ dotnet ef migrations add <変更の名前> --project Frost.Core --startup-projec
 dotnet ef database update --project Frost.Core --startup-project Frost.Web.Bff -- --environment Development
 ```
 
-あわせて、表の形の一覧 [schema.sql](schema.sql) を書き直す。schema.sql は、EF Core のモデルから書き出した、すべての表の `CREATE TABLE` で、Identity から受け継いだ列も含む。手では書き換えない。
+あわせて、テーブルの形の一覧 [schema.sql](schema.sql) を書き直す。schema.sql は、EF Core のモデルから書き出した、すべてのテーブルの `CREATE TABLE` で、Identity から受け継いだ列も含む。手では書き換えない。
 
 ```
 cd server
@@ -119,7 +119,7 @@ $env:FROST_UPDATE_SCHEMA=1; dotnet test  # PowerShell（終わったら Remove-I
 
 まだコミットしていないマイグレーションを取り消すときは `dotnet ef migrations remove`（同じ `--project`、`--startup-project`、`-- --environment Development` を付ける）。
 
-表や列の名前は、`UseSnakeCaseNamingConvention` で snake_case になる（例: `NormalizedEmail` は `normalized_email`）。SQL を直接書くときは、この名前を使う。
+テーブルや列の名前は、`UseSnakeCaseNamingConvention` で snake_case になる（例: `NormalizedEmail` は `normalized_email`）。SQL を直接書くときは、この名前を使う。
 
 ## テスト
 
@@ -144,7 +144,7 @@ dotnet test
 | 場所 | 中身 |
 |---|---|
 | `Frost.Core/Users/` | エンティティ（User） |
-| `Frost.Core/Data/` | `FrostDbContext`、インデックス（`Indexes.cs`）、外部キーの削除の動き（`ForeignKeys.cs`）、Identity の表の名前（`IdentityTables.cs`）、マイグレーション |
+| `Frost.Core/Data/` | `FrostDbContext`、インデックス（`Indexes.cs`）、外部キーの削除の動き（`ForeignKeys.cs`）、Identity のテーブルの名前（`IdentityTables.cs`）、マイグレーション |
 | `Frost.Core/Accounts/` | アカウントの決まりと処理（登録、確認、ログインの確かめ） |
 | `Frost.Core/Mail/` | メールの送信 |
 | `Frost.Core/Text/` | 文字列の長さの数え方（コードポイント） |
