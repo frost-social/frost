@@ -107,7 +107,7 @@ dotnet ef migrations add <変更の名前> --project Frost.Core --startup-projec
 dotnet ef database update --project Frost.Core --startup-project Frost.Web.Bff -- --environment Development
 ```
 
-あわせて、テーブルの形の一覧 [schema.sql](schema.sql) を書き直す。schema.sql は、EF Core のモデルから書き出した、すべてのテーブルの `CREATE TABLE` で、Identity から受け継いだ列も含む。手では書き換えない。
+あわせて、テーブルの形の一覧 [schema.sql](schema.sql) を書き直す。schema.sql は、EF Core のモデルから書き出した、すべてのテーブルの `CREATE TABLE`。手では書き換えない。
 
 ```
 cd server
@@ -132,8 +132,8 @@ dotnet test
 
 | プロジェクト | 中身 | 要るもの |
 |---|---|---|
-| `server/Frost.Core.Tests/` | Core のテスト（schema.sql と、EF Core のモデルが合っているか） | なし |
-| `server/Frost.Web.Bff.Tests/` | API の結合テスト。テストの中で Frost.Web.Bff を動かし、HTTP で呼ぶ（アカウントの登録からログアウトまで） | PostgreSQL（「起動」の 1 番） |
+| `server/Frost.Core.Tests/` | Core のテスト（schema.sql と EF Core のモデルが合っているか、入力の確かめ、パスワードのハッシュ） | なし |
+| `server/Frost.Web.Bff.Tests/` | API の結合テスト。テストの中で Frost.Web.Bff を動かし、HTTP で呼ぶ（アカウントの登録からログアウトまで、ロック、セッション） | PostgreSQL（「起動」の 1 番） |
 
 結合テストは、開発用の PostgreSQL の中に、テスト専用のデータベース `frost_test` を作って使う。テストを始めるたびに消して作り直すので、開発用のデータベース `frost` は変わらない。接続の設定は、アプリと同じく `appsettings.Development.json` と `.env` から読む。PostgreSQL が動いていなければ、「PostgreSQL を起動してください」と出して失敗する。
 
@@ -144,12 +144,12 @@ dotnet test
 | 場所 | 中身 |
 |---|---|
 | `Frost.Core/Users/` | エンティティ（User） |
-| `Frost.Core/Data/` | `FrostDbContext`、インデックス（`Indexes.cs`）、外部キーの削除の動き（`ForeignKeys.cs`）、Identity のテーブルの名前（`IdentityTables.cs`）、マイグレーション |
-| `Frost.Core/Accounts/` | アカウントの決まりと処理（登録、確認、ログインの確かめ） |
+| `Frost.Core/Data/` | `FrostDbContext`、インデックス（`Indexes.cs`）、外部キーの削除の動き（`ForeignKeys.cs`）、マイグレーション |
+| `Frost.Core/Accounts/` | アカウントの決まりと処理（登録、確認、ログインの確かめ）、セッション、パスワードのハッシュ（`PasswordHasher.cs`）、トークン（`SecretToken.cs`） |
 | `Frost.Core/Mail/` | メールの送信 |
 | `Frost.Core/Text/` | 文字列の長さの数え方（コードポイント） |
 | `Frost.Core/ServiceCollectionExtensions.cs` | Core の部品の登録（`AddFrostCore`） |
-| `Frost.Web.Bff/Program.cs` | 起動と、Cookie などの入口の設定 |
-| `Frost.Web.Bff/Accounts/` | アカウントの API |
+| `Frost.Web.Bff/Program.cs` | 起動と、ログイン状態の確かめ方などの入口の設定 |
+| `Frost.Web.Bff/Accounts/` | アカウントの API、Cookie からログイン状態を確かめる部品（`SessionAuthentication.cs`） |
 | `Frost.Core.Tests/` | Core のテスト |
 | `Frost.Web.Bff.Tests/` | API の結合テスト。テストの中で動かすアプリの設定（`FrostAppFactory.cs`）、テスト用のデータベース（`TestDatabase.cs`） |

@@ -1,23 +1,18 @@
 using Frost.Core.Accounts;
 using Frost.Core.Data;
 using Frost.Core.Mail;
-using Frost.Core.Users;
-using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Frost.Core;
 
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Core の部品を登録する。ログイン状態の持ち方（Cookie など）は入口ごとに違うので、
-    /// 返した <see cref="IdentityBuilder"/> に入口の側で足す。
-    /// 確認のメールのトークンを作る部品（AddDefaultTokenProviders）は ASP.NET Core に含まれるため、
-    /// これも入口の側で足す。
+    /// Core の部品を登録する。ログイン状態を要求から読み取る部分（Cookie など）は入口ごとに違うので、入口の側に書く。
     /// </summary>
-    public static IdentityBuilder AddFrostCore(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddFrostCore(this IServiceCollection services, IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString("Frost")
             ?? throw new InvalidOperationException(
@@ -28,13 +23,12 @@ public static class ServiceCollectionExtensions
         services.Configure<FrostOptions>(configuration.GetSection(FrostOptions.Section));
         services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.Section));
         services.AddTransient<IEmailSender, SmtpEmailSender>();
-        services.AddScoped<AccountService>();
 
-        return services
-            .AddIdentityCore<User>(AccountRules.Configure)
-            .AddErrorDescriber<FrostIdentityErrorDescriber>()
-            .AddUserValidator<UserNameLengthValidator>()
-            .AddPasswordValidator<PasswordLengthValidator>()
-            .AddEntityFrameworkStores<FrostDbContext>();
+        // 今の時刻。テストで差し替えられるよう、DateTimeOffset.UtcNow を直接は使わない
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<AccountService>();
+        services.AddScoped<SessionService>();
+
+        return services;
     }
 }

@@ -1,0 +1,23 @@
+using Frost.Core.Users;
+
+namespace Frost.Core.Accounts;
+
+/// <summary>
+/// ログイン状態（sessions テーブル）。ログインするたびに 1 行できる。
+/// トークンそのものは保存せず、SHA-256 のハッシュだけを保存する（SecretToken）。
+/// </summary>
+public class Session
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public Guid UserId { get; set; }
+    public User User { get; set; } = null!;
+
+    public required byte[] TokenHash { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+
+    /// <summary>最後に期限を延ばした時刻。毎回は書き込まないよう、ここから一定の時間がたったときだけ延ばす。</summary>
+    public DateTimeOffset RefreshedAt { get; set; }
+}

@@ -1,118 +1,63 @@
+using System.Net.Mail;
 using Frost.Core.Text;
-using Frost.Core.Users;
-using Microsoft.AspNetCore.Identity;
 
 namespace Frost.Core.Accounts;
 
+/// <summary>入力の誤り。Field は入力欄の名前（userName、email、password）。</summary>
+public record AccountError(string Field, string Code, string Message);
+
 /// <summary>
-/// アカウントの決まり。設計は agent/docs/account.md にある。
+/// アカウントの決まり。設計は agent/docs/account.md にある。長さはすべてコードポイントで数える。
 /// </summary>
 public static class AccountRules
 {
     public const int UserNameMinLength = 4;
     public const int UserNameMaxLength = 20;
+    public const int EmailMaxLength = 254;
     public const int PasswordMinLength = 10;
-    public const string UserNameCharacters =
-        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
+    public const int PasswordMaxLength = 1024;
 
-    public static void Configure(IdentityOptions o)
+    public static readonly TimeSpan EmailConfirmationLifetime = TimeSpan.FromHours(24);
+
+    // 続けて 5 回失敗すると、5 分ログインできない
+    public const int MaxFailedLogins = 5;
+    public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(5);
+
+    /// <summary>大文字と小文字を区別しないため、小文字にそろえる。</summary>
+    public static string Normalize(string value) => value.ToLowerInvariant();
+
+    /// <summary>ユーザー名、メールアドレス、パスワードの形を確かめ、誤りをすべて返す。重複は確かめない。</summary>
+    public static List<AccountError> Validate(string? userName, string? email, string? password)
     {
-        // ユーザー名: 英数字と _。大文字と小文字の区別は、Identity が正規化した名前で一意を確かめるのでしない
-        o.User.AllowedUserNameCharacters = UserNameCharacters;
-        o.User.RequireUniqueEmail = true;
+        var errors = new List<AccountError>();
 
-        // パスワード: 長さだけを求め、文字の種類を混ぜる決まりは設けない。
-        // Identity は長さを UTF-16 の単位で数えるので、Identity には空でないことだけを確かめさせ、
-        // 長さはコードポイントで数える PasswordLengthValidator で確かめる
-        o.Password.RequiredLength = 1;
-        o.Password.RequiredUniqueChars = 1;
-        o.Password.RequireDigit = false;
-        o.Password.RequireLowercase = false;
-        o.Password.RequireUppercase = false;
-        o.Password.RequireNonAlphanumeric = false;
+        if (string.IsNullOrWhiteSpace(userName))
+            errors.Add(new("userName", "required", "ユーザー名を入れてください。"));
+        else if (TextLength.Count(userName) is < UserNameMinLength or > UserNameMaxLength)
+            errors.Add(new("userName", "invalid_length",
+                $"ユーザー名は {UserNameMinLength}〜{UserNameMaxLength} 文字にしてください。"));
+        else if (!userName.All(IsUserNameChar))
+            errors.Add(new("userName", "invalid_characters", "ユーザー名に使えるのは、英数字と _ だけです。"));
 
-        // 続けて 5 回失敗すると、5 分ログインできない
-        o.Lockout.AllowedForNewUsers = true;
-        o.Lockout.MaxFailedAccessAttempts = 5;
-        o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+        if (string.IsNullOrWhiteSpace(email))
+            errors.Add(new("email", "required", "メールアドレスを入れてください。"));
+        else if (TextLength.Count(email) > EmailMaxLength)
+            errors.Add(new("email", "invalid_length", $"メールアドレスは {EmailMaxLength} 文字までにしてください。"));
+        else if (!IsEmail(email))
+            errors.Add(new("email", "invalid_format", "メールアドレスの形が正しくありません。"));
 
-        // メールアドレスを確認するまでログインできない
-        o.SignIn.RequireConfirmedEmail = true;
+        if (string.IsNullOrEmpty(password))
+            errors.Add(new("password", "required", "パスワードを入れてください。"));
+        else if (TextLength.Count(password) is < PasswordMinLength or > PasswordMaxLength)
+            errors.Add(new("password", "invalid_length",
+                $"パスワードは {PasswordMinLength}〜{PasswordMaxLength} 文字にしてください。"));
+
+        return errors;
     }
-}
 
-/// <summary>ユーザー名の長さをコードポイントで確かめる。文字の種類と重複は Identity が確かめる。</summary>
-public class UserNameLengthValidator(IdentityErrorDescriber describer) : IUserValidator<User>
-{
-    public Task<IdentityResult> ValidateAsync(UserManager<User> manager, User user)
-    {
-        var length = TextLength.Count(user.UserName);
-        if (length is < AccountRules.UserNameMinLength or > AccountRules.UserNameMaxLength)
-        {
-            return Task.FromResult(IdentityResult.Failed(
-                ((FrostIdentityErrorDescriber)describer).UserNameLength()));
-        }
-        return Task.FromResult(IdentityResult.Success);
-    }
-}
+    private static bool IsUserNameChar(char c) => char.IsAsciiLetterOrDigit(c) || c == '_';
 
-/// <summary>パスワードの長さをコードポイントで確かめる。</summary>
-public class PasswordLengthValidator(IdentityErrorDescriber describer) : IPasswordValidator<User>
-{
-    public Task<IdentityResult> ValidateAsync(UserManager<User> manager, User user, string? password)
-    {
-        if (TextLength.Count(password) < AccountRules.PasswordMinLength)
-        {
-            return Task.FromResult(IdentityResult.Failed(
-                describer.PasswordTooShort(AccountRules.PasswordMinLength)));
-        }
-        return Task.FromResult(IdentityResult.Success);
-    }
-}
-
-/// <summary>Identity のエラーの文言を日本語にする。</summary>
-public class FrostIdentityErrorDescriber : IdentityErrorDescriber
-{
-    public IdentityError UserNameLength() => new()
-    {
-        Code = "InvalidUserNameLength",
-        Description = $"ユーザー名は {AccountRules.UserNameMinLength}〜{AccountRules.UserNameMaxLength} 文字にしてください。",
-    };
-
-    public override IdentityError InvalidUserName(string? userName) => new()
-    {
-        Code = nameof(InvalidUserName),
-        Description = "ユーザー名に使えるのは、英数字と _ だけです。",
-    };
-
-    public override IdentityError DuplicateUserName(string userName) => new()
-    {
-        Code = nameof(DuplicateUserName),
-        Description = "このユーザー名はすでに使われています。",
-    };
-
-    public override IdentityError InvalidEmail(string? email) => new()
-    {
-        Code = nameof(InvalidEmail),
-        Description = "メールアドレスの形が正しくありません。",
-    };
-
-    public override IdentityError DuplicateEmail(string email) => new()
-    {
-        Code = nameof(DuplicateEmail),
-        Description = "このメールアドレスはすでに登録されています。",
-    };
-
-    // Identity は RequiredLength（1）を渡してくる（空白だけのパスワードのとき）ので、引数は使わず、Frost の決まりの長さを示す
-    public override IdentityError PasswordTooShort(int length) => new()
-    {
-        Code = nameof(PasswordTooShort),
-        Description = $"パスワードは {AccountRules.PasswordMinLength} 文字以上にしてください。",
-    };
-
-    public override IdentityError InvalidToken() => new()
-    {
-        Code = nameof(InvalidToken),
-        Description = "リンクが正しくないか、期限が切れています。",
-    };
+    /// <summary>名前付きの形（"名前 &lt;a@example.com&gt;"）などは受け付けず、アドレスだけを受け付ける。</summary>
+    private static bool IsEmail(string email) =>
+        MailAddress.TryCreate(email, out var address) && address.Address == email && !email.Any(char.IsWhiteSpace);
 }

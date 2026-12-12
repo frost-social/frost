@@ -1,8 +1,6 @@
 using System.Security.Claims;
 using Frost.Core.Accounts;
-using Frost.Core.Users;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Identity;
 
 namespace Frost.Web.Bff.Accounts;
 
@@ -44,9 +42,9 @@ public static class AccountEndpoints
     }
 
     private static async Task<Results<NoContent, ProblemHttpResult>> ConfirmEmail(
-        ConfirmEmailRequest req, AccountService accounts)
+        ConfirmEmailRequest req, AccountService accounts, CancellationToken ct)
     {
-        return await accounts.ConfirmEmailAsync(req.UserId, req.Token)
+        return await accounts.ConfirmEmailAsync(req.UserId, req.Token, ct)
             ? TypedResults.NoContent()
             : Problem(StatusCodes.Status400BadRequest, "invalid_token", "リンクが正しくないか、期限が切れています。");
     }
@@ -60,13 +58,14 @@ public static class AccountEndpoints
     }
 
     private static async Task<Results<NoContent, ProblemHttpResult>> Login(
-        LoginRequest req, AccountService accounts, SignInManager<User> signIn)
+        LoginRequest req, AccountService accounts, SessionService sessions, HttpContext http, CancellationToken ct)
     {
-        var (result, user) = await accounts.CheckCredentialsAsync(req.UserNameOrEmail, req.Password);
+        var (result, user) = await accounts.CheckCredentialsAsync(req.UserNameOrEmail, req.Password, ct);
         switch (result)
         {
             case CredentialCheck.Succeeded:
-                await signIn.SignInAsync(user!, isPersistent: req.RememberMe);
+                var token = await sessions.CreateAsync(user!.Id, ct);
+                SessionCookie.Append(http, token, persistent: req.RememberMe);
                 return TypedResults.NoContent();
             case CredentialCheck.LockedOut:
                 return Problem(StatusCodes.Status429TooManyRequests, "locked_out",
@@ -80,19 +79,21 @@ public static class AccountEndpoints
         }
     }
 
-    private static async Task<NoContent> Logout(SignInManager<User> signIn)
+    private static async Task<NoContent> Logout(SessionService sessions, HttpContext http, CancellationToken ct)
     {
-        await signIn.SignOutAsync();
+        await sessions.DeleteAsync(http.Request.Cookies[SessionCookie.Name], ct);
+        SessionCookie.Delete(http);
         return TypedResults.NoContent();
     }
 
     private static async Task<Results<Ok<MeResponse>, UnauthorizedHttpResult>> Me(
-        ClaimsPrincipal principal, UserManager<User> users)
+        ClaimsPrincipal principal, AccountService accounts, CancellationToken ct)
     {
-        var user = await users.GetUserAsync(principal);
+        var id = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+        var user = Guid.TryParse(id, out var userId) ? await accounts.FindUserAsync(userId, ct) : null;
         if (user is null)
             return TypedResults.Unauthorized();
-        return TypedResults.Ok(new MeResponse(user.Id, user.UserName!, user.DisplayName, user.Bio));
+        return TypedResults.Ok(new MeResponse(user.Id, user.UserName, user.DisplayName, user.Bio));
     }
 
     /// <summary>画面が誤りの種類で表示を変えられるよう、code を付けて返す。</summary>

@@ -75,6 +75,106 @@ public partial class AccountFlowTests(FrostAppFactory factory) : IClassFixture<F
     }
 
     [Fact]
+    public async Task 誤りのある入力欄が複数あれば_すべてを一度に返す()
+    {
+        var client = factory.CreateClient();
+        var (userName, email) = NewUser();
+        Assert.Equal(HttpStatusCode.NoContent, (await Register(client, userName, email)).StatusCode);
+
+        // ユーザー名は重複、メールアドレスは形の誤り、パスワードは短い
+        var response = await client.PostAsJsonAsync("/web/account/register",
+            new { userName = userName.ToUpperInvariant(), email = "not-an-email", password = "short" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var errors = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors");
+        Assert.True(errors.TryGetProperty("userName", out _));
+        Assert.True(errors.TryGetProperty("email", out _));
+        Assert.True(errors.TryGetProperty("password", out _));
+    }
+
+    [Fact]
+    public async Task 大文字と小文字が違うだけのメールアドレスでは登録できない()
+    {
+        var client = factory.CreateClient();
+        var (userName, email) = NewUser();
+        Assert.Equal(HttpStatusCode.NoContent, (await Register(client, userName, email)).StatusCode);
+
+        var again = await Register(client, NewUser().UserName, email.ToUpperInvariant());
+
+        Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
+        var errors = (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors");
+        Assert.True(errors.TryGetProperty("email", out _));
+    }
+
+    [Fact]
+    public async Task 続けて5回失敗すると_正しいパスワードでもログインできない()
+    {
+        var client = factory.CreateClient();
+        var (userName, email) = await RegisterConfirmed(client);
+
+        for (var i = 1; i <= 4; i++)
+            await AssertProblem(await LoginWith(client, userName, "wrong password!"), HttpStatusCode.Unauthorized, "invalid_credentials");
+        await AssertProblem(await LoginWith(client, userName, "wrong password!"), HttpStatusCode.TooManyRequests, "locked_out");
+
+        await AssertProblem(await Login(client, email), HttpStatusCode.TooManyRequests, "locked_out");
+    }
+
+    [Fact]
+    public async Task ログアウトしたセッションの_Cookie_は使えない()
+    {
+        var client = factory.CreateClient(new() { HandleCookies = false });
+        var (userName, _) = await RegisterConfirmed(client);
+
+        var login = await Login(client, userName);
+        var cookie = login.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("frost_session=")).Split(';')[0];
+
+        Assert.Equal(HttpStatusCode.OK, (await SendWithCookie(client, HttpMethod.Get, "/web/account/me", cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendWithCookie(client, HttpMethod.Post, "/web/account/logout", cookie)).StatusCode);
+
+        // Cookie を消さずに持っていても、サーバーのセッションが消えているので使えない
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendWithCookie(client, HttpMethod.Get, "/web/account/me", cookie)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ログインしたままにしないときは_Cookie_に期限を付けない()
+    {
+        var client = factory.CreateClient(new() { HandleCookies = false });
+        var (userName, _) = await RegisterConfirmed(client);
+
+        var session = await client.PostAsJsonAsync("/web/account/login",
+            new { userNameOrEmail = userName, password = Password, rememberMe = false });
+        var remembered = await client.PostAsJsonAsync("/web/account/login",
+            new { userNameOrEmail = userName, password = Password, rememberMe = true });
+
+        var sessionCookie = session.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("frost_session="));
+        var rememberedCookie = remembered.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("frost_session="));
+        Assert.DoesNotContain("max-age", sessionCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("max-age=2592000", rememberedCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("httponly", rememberedCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", rememberedCookie, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task 送り直したら_前のトークンは使えない()
+    {
+        var client = factory.CreateClient();
+        var (userName, email) = NewUser();
+        await Register(client, userName, email);
+        var (userId, oldToken) = ConfirmationLink(email);
+
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.PostAsJsonAsync("/web/account/resend-confirmation", new { email })).StatusCode);
+        var (_, newToken) = ConfirmationLink(email);
+        Assert.NotEqual(oldToken, newToken);
+
+        await AssertProblem(
+            await client.PostAsJsonAsync("/web/account/confirm-email", new { userId, token = oldToken }),
+            HttpStatusCode.BadRequest, "invalid_token");
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.PostAsJsonAsync("/web/account/confirm-email", new { userId, token = newToken })).StatusCode);
+    }
+
+    [Fact]
     public async Task 違うトークンではメールアドレスを確認できない()
     {
         var client = factory.CreateClient();
@@ -91,13 +191,9 @@ public partial class AccountFlowTests(FrostAppFactory factory) : IClassFixture<F
     public async Task 違うパスワードではログインできない()
     {
         var client = factory.CreateClient();
-        var (userName, email) = NewUser();
-        await Register(client, userName, email);
-        var (userId, token) = ConfirmationLink(email);
-        await client.PostAsJsonAsync("/web/account/confirm-email", new { userId, token });
+        var (userName, _) = await RegisterConfirmed(client);
 
-        var login = await client.PostAsJsonAsync("/web/account/login",
-            new { userNameOrEmail = userName, password = "wrong password!", rememberMe = false });
+        var login = await LoginWith(client, userName, "wrong password!");
 
         await AssertProblem(login, HttpStatusCode.Unauthorized, "invalid_credentials");
     }
@@ -112,7 +208,28 @@ public partial class AccountFlowTests(FrostAppFactory factory) : IClassFixture<F
         client.PostAsJsonAsync("/web/account/register", new { userName, email, password = Password });
 
     private static Task<HttpResponseMessage> Login(HttpClient client, string userNameOrEmail) =>
-        client.PostAsJsonAsync("/web/account/login", new { userNameOrEmail, password = Password, rememberMe = false });
+        LoginWith(client, userNameOrEmail, Password);
+
+    private static Task<HttpResponseMessage> LoginWith(HttpClient client, string userNameOrEmail, string password) =>
+        client.PostAsJsonAsync("/web/account/login", new { userNameOrEmail, password, rememberMe = false });
+
+    /// <summary>登録して、メールアドレスの確認まで済ませる。</summary>
+    private async Task<(string UserName, string Email)> RegisterConfirmed(HttpClient client)
+    {
+        var (userName, email) = NewUser();
+        Assert.Equal(HttpStatusCode.NoContent, (await Register(client, userName, email)).StatusCode);
+        var (userId, token) = ConfirmationLink(email);
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.PostAsJsonAsync("/web/account/confirm-email", new { userId, token })).StatusCode);
+        return (userName, email);
+    }
+
+    private static Task<HttpResponseMessage> SendWithCookie(HttpClient client, HttpMethod method, string path, string cookie)
+    {
+        var request = new HttpRequestMessage(method, path);
+        request.Headers.Add("Cookie", cookie);
+        return client.SendAsync(request);
+    }
 
     /// <summary>確認のメールに載ったリンクから、userId と token を取り出す。</summary>
     private (string UserId, string Token) ConfirmationLink(string email)

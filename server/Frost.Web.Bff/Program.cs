@@ -1,6 +1,6 @@
 using Frost.Core;
 using Frost.Web.Bff.Accounts;
-using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.FileProviders.Physical;
 using Npgsql;
@@ -33,37 +33,12 @@ if (builder.Environment.IsDevelopment())
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 
-builder.Services.AddFrostCore(builder.Configuration)
-    .AddSignInManager()
-    .AddDefaultTokenProviders();
+builder.Services.AddFrostCore(builder.Configuration);
 
-// ログイン状態は Cookie で持つ
-builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
-    .AddIdentityCookies();
-builder.Services.ConfigureApplicationCookie(o =>
-{
-    o.Cookie.Name = "frost_session";
-    o.Cookie.HttpOnly = true;
-    // ほかのサイトから送られた要求には Cookie を付けない。CSRF を防ぐため
-    o.Cookie.SameSite = SameSiteMode.Strict;
-    o.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
-        ? CookieSecurePolicy.SameAsRequest
-        : CookieSecurePolicy.Always;
-    o.ExpireTimeSpan = TimeSpan.FromDays(30);
-    o.SlidingExpiration = true;
-
-    // API なので、ログイン画面へ移す代わりに 401 と 403 を返す
-    o.Events.OnRedirectToLogin = ctx =>
-    {
-        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-        return Task.CompletedTask;
-    };
-    o.Events.OnRedirectToAccessDenied = ctx =>
-    {
-        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
-        return Task.CompletedTask;
-    };
-});
+// ログイン状態は、Cookie（frost_session）のトークンで、データベースのセッションを探して確かめる。
+// ログインしていなければ 401、権限がなければ 403 を返す（AuthenticationHandler の既定の動き）
+builder.Services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
+    .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null);
 builder.Services.AddAuthorization();
 
 var app = builder.Build();

@@ -1,3 +1,4 @@
+using Frost.Core.Accounts;
 using Frost.Core.Users;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,11 +11,17 @@ public static class Indexes
 {
     public static void Configure(ModelBuilder b)
     {
-        // users
-        // UserNameIndex（normalized_user_name、一意）は Identity が作る。
-        // EmailIndex は Identity の既定では一意でないので、同時に登録されても重複しないよう一意にする
-        b.Entity<User>().HasIndex(u => u.NormalizedEmail)
-            .HasDatabaseName("EmailIndex")
-            .IsUnique();
+        // users: 重複の確かめと、ログインのときの検索に使う。
+        // 同時に登録されても重複しないよう、一意にする
+        b.Entity<User>().HasIndex(u => u.NormalizedUserName).IsUnique();
+        b.Entity<User>().HasIndex(u => u.NormalizedEmail).IsUnique();
+
+        // email_confirmations: 確認のときはトークンで探し、送り直すときはユーザーで探して消す
+        b.Entity<EmailConfirmation>().HasIndex(c => c.TokenHash).IsUnique();
+        b.Entity<EmailConfirmation>().HasIndex(c => c.UserId);
+
+        // sessions: 要求のたびにトークンで探す。ユーザーの全部のセッションを消すときはユーザーで探す
+        b.Entity<Session>().HasIndex(s => s.TokenHash).IsUnique();
+        b.Entity<Session>().HasIndex(s => s.UserId);
     }
 }
