@@ -19,11 +19,17 @@
    dotnet tool restore
    ```
 
-2. 開発用のデータベースのパスワードを決め、`.env` に書く。パスワードはリポジトリに入れない。
+2. 開発用のデータベースのパスワードを、`.env` に書く。パスワードはリポジトリに入れない。
 
-   リポジトリのルートで `.env.example` を `.env` に写し、`POSTGRES_PASSWORD` に書く。`.env` は `.gitignore` で除いてある。`compose.yaml` と Frost.Web.Bff の両方が、ここから読む。`compose.yaml` は、書いていないと起動しない。
+   次のスクリプトが、`.env.example` を写して `.env` を作り、`POSTGRES_PASSWORD` などの `_PASSWORD` で終わる項目に、ランダムな値を入れる。値は画面に出さない。`.env` がすでにあれば、上書きせずに止まる。
 
-   パスワードは、PostgreSQL を最初に起動したときにデータベースに保存される。あとで `.env` を変えても、データベースのパスワードは変わらない。変えるときは、`docker compose down -v` でデータごと消してから起動し直す。
+   ```
+   powershell -ExecutionPolicy Bypass -File tools\New-DevEnv.ps1
+   ```
+
+   `.env` は `.gitignore` で除いてある。`compose.yaml` と Frost.Web.Bff の両方が、ここから読む。`compose.yaml` は、書いていないと起動しない。
+
+   パスワードは、PostgreSQL を最初に起動したときにデータベースに保存される。あとで `.env` を変えても、データベースのパスワードは変わらない。変えるときは、`docker compose down -v` でデータごと消し、`.env` も消してから、スクリプトで作り直して起動し直す。
 
 3. web の依存パッケージを入れる。
 

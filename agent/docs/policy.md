@@ -13,6 +13,7 @@ Frost は SNS を開発するプロジェクト。このファイルには、開
 | 画面 | Web アプリ。Vite と React（TypeScript） | 作るものが 1 つで済み、スマホでもブラウザで使える。Next.js にしないのは、C# のほかに Node.js のサーバーを動かさずに済むため |
 | データベース | PostgreSQL | 全文検索や JSON を扱う機能がそろう |
 | 前の Frost | 使わず、一から作る | |
+| 本番の動かし方（仮） | VPS で、コンテナ（Docker Compose）で動かす | Azure などのクラウドより費用が安い（2026 年 12 月の比較で、小さな構成なら数分の一）。コンテナにしておけば、利用者が増えたときにクラウドへ移しやすい |
 
 ## サーバーと画面の型
 
@@ -29,6 +30,7 @@ server/        C#（ASP.NET Core）。ソリューションは Frost.slnx
 web/               React（Vite）。Frost.Web.Bff だけを呼ぶ
 agent/docs/        方針や設計
 compose.yaml       PostgreSQL などを Docker で動かす
+tools/             開発を助けるスクリプト
 ```
 
 ## サーバーの入口
