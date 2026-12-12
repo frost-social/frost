@@ -1,0 +1,137 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.WebUtilities;
+
+namespace Frost.Web.Bff.Tests;
+
+/// <summary>
+/// アカウントの API（agent/docs/account.md）を、登録からログアウトまで、HTTP で呼んで確かめる。
+/// テストどうしがぶつからないよう、テストごとに別のユーザーを作る。
+/// </summary>
+public partial class AccountFlowTests(FrostAppFactory factory) : IClassFixture<FrostAppFactory>
+{
+    private const string Password = "correct horse battery";
+
+    [Fact]
+    public async Task 登録して確認したあと_ログインし_自分の情報を取り_ログアウトできる()
+    {
+        var client = factory.CreateClient();
+        var (userName, email) = NewUser();
+
+        var register = await Register(client, userName, email);
+        Assert.Equal(HttpStatusCode.NoContent, register.StatusCode);
+
+        // 確認する前は、パスワードが正しくてもログインできない
+        var beforeConfirm = await Login(client, userName);
+        await AssertProblem(beforeConfirm, HttpStatusCode.Forbidden, "email_not_confirmed");
+
+        var (userId, token) = ConfirmationLink(email);
+        var confirm = await client.PostAsJsonAsync("/web/account/confirm-email", new { userId, token });
+        Assert.Equal(HttpStatusCode.NoContent, confirm.StatusCode);
+
+        // ログインする前は、自分の情報を取れない
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/web/account/me")).StatusCode);
+
+        // メールアドレスでもログインできる
+        var login = await Login(client, email);
+        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+        Assert.Contains(login.Headers.GetValues("Set-Cookie"), c => c.StartsWith("frost_session="));
+
+        var me = await client.GetAsync("/web/account/me");
+        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        var body = await me.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(userName, body.GetProperty("userName").GetString());
+        Assert.True(Guid.TryParse(body.GetProperty("id").GetString(), out _));
+
+        var logout = await client.PostAsync("/web/account/logout", null);
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/web/account/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task 同じユーザー名では登録できない()
+    {
+        var client = factory.CreateClient();
+        var (userName, email) = NewUser();
+        Assert.Equal(HttpStatusCode.NoContent, (await Register(client, userName, email)).StatusCode);
+
+        var again = await Register(client, userName, "other_" + email);
+        Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
+    }
+
+    [Fact]
+    public async Task 入力が誤っていると_入力欄ごとの誤りを返す()
+    {
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/web/account/register",
+            new { userName = NewUser().UserName, email = "user@example.com", password = "short" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(body.GetProperty("errors").TryGetProperty("password", out _));
+    }
+
+    [Fact]
+    public async Task 違うトークンではメールアドレスを確認できない()
+    {
+        var client = factory.CreateClient();
+        var (userName, email) = NewUser();
+        await Register(client, userName, email);
+        var (userId, _) = ConfirmationLink(email);
+
+        var confirm = await client.PostAsJsonAsync("/web/account/confirm-email", new { userId, token = "wrong" });
+
+        await AssertProblem(confirm, HttpStatusCode.BadRequest, "invalid_token");
+    }
+
+    [Fact]
+    public async Task 違うパスワードではログインできない()
+    {
+        var client = factory.CreateClient();
+        var (userName, email) = NewUser();
+        await Register(client, userName, email);
+        var (userId, token) = ConfirmationLink(email);
+        await client.PostAsJsonAsync("/web/account/confirm-email", new { userId, token });
+
+        var login = await client.PostAsJsonAsync("/web/account/login",
+            new { userNameOrEmail = userName, password = "wrong password!", rememberMe = false });
+
+        await AssertProblem(login, HttpStatusCode.Unauthorized, "invalid_credentials");
+    }
+
+    private static (string UserName, string Email) NewUser()
+    {
+        var id = Guid.NewGuid().ToString("N")[..12];
+        return ($"t_{id}", $"t_{id}@example.com");
+    }
+
+    private static Task<HttpResponseMessage> Register(HttpClient client, string userName, string email) =>
+        client.PostAsJsonAsync("/web/account/register", new { userName, email, password = Password });
+
+    private static Task<HttpResponseMessage> Login(HttpClient client, string userNameOrEmail) =>
+        client.PostAsJsonAsync("/web/account/login", new { userNameOrEmail, password = Password, rememberMe = false });
+
+    /// <summary>確認のメールに載ったリンクから、userId と token を取り出す。</summary>
+    private (string UserId, string Token) ConfirmationLink(string email)
+    {
+        var mail = factory.Emails.LatestTo(email) ?? throw new Xunit.Sdk.XunitException($"{email} に確認のメールが送られていない");
+        var link = ConfirmLinkPattern().Match(mail.Body);
+        Assert.True(link.Success, "確認のメールに、確認のリンクがない");
+
+        var query = QueryHelpers.ParseQuery(new Uri(link.Value).Query);
+        return (query["userId"].ToString(), query["token"].ToString());
+    }
+
+    private static async Task AssertProblem(HttpResponseMessage response, HttpStatusCode status, string code)
+    {
+        Assert.Equal(status, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(code, body.GetProperty("code").GetString());
+    }
+
+    [GeneratedRegex(@"https?://\S+/confirm-email\?\S+")]
+    private static partial Regex ConfirmLinkPattern();
+}

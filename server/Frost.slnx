@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="Frost.Core.Tests/Frost.Core.Tests.csproj" />
   <Project Path="Frost.Core/Frost.Core.csproj" />
+  <Project Path="Frost.Web.Bff.Tests/Frost.Web.Bff.Tests.csproj" />
   <Project Path="Frost.Web.Bff/Frost.Web.Bff.csproj" />
 </Solution>

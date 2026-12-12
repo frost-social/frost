@@ -128,7 +128,16 @@ cd server
 dotnet test
 ```
 
-テストは `server/Frost.Core.Tests/`（xUnit）にある。
+テストは xUnit で、次の 2 つのプロジェクトにある。
+
+| プロジェクト | 中身 | 要るもの |
+|---|---|---|
+| `server/Frost.Core.Tests/` | Core のテスト（schema.sql と、EF Core のモデルが合っているか） | なし |
+| `server/Frost.Web.Bff.Tests/` | API の結合テスト。テストの中で Frost.Web.Bff を動かし、HTTP で呼ぶ（アカウントの登録からログアウトまで） | PostgreSQL（「起動」の 1 番） |
+
+結合テストは、開発用の PostgreSQL の中に、テスト専用のデータベース `frost_test` を作って使う。テストを始めるたびに消して作り直すので、開発用のデータベース `frost` は変わらない。接続の設定は、アプリと同じく `appsettings.Development.json` と `.env` から読む。PostgreSQL が動いていなければ、「PostgreSQL を起動してください」と出して失敗する。
+
+結合テストでは、メールは送らない。送る部品（`IEmailSender`）を、送ろうとした中身をためておくもの（`CapturingEmailSender`）に差し替え、確認のメールのリンクを、そこから取り出す。
 
 ## サーバーのコードの置き場所
 
@@ -143,3 +152,4 @@ dotnet test
 | `Frost.Web.Bff/Program.cs` | 起動と、Cookie などの入口の設定 |
 | `Frost.Web.Bff/Accounts/` | アカウントの API |
 | `Frost.Core.Tests/` | Core のテスト |
+| `Frost.Web.Bff.Tests/` | API の結合テスト。テストの中で動かすアプリの設定（`FrostAppFactory.cs`）、テスト用のデータベース（`TestDatabase.cs`） |
