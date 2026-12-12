@@ -6,7 +6,7 @@
 
 - .NET SDK 10
 - Node.js 24 以上
-- Docker Desktop（PostgreSQL と Mailpit を動かす）
+- Docker（Docker Engine と Docker Compose。PostgreSQL と Mailpit を動かす）。Windows では、別のプロジェクト closed-wsl で、Docker を用意することを前提にする。自分で用意してもよい。closed-wsl の置き場所は、開発者に聞く。
 - エディターは VS Code。リポジトリを開くと、勧める拡張機能（`.vscode/extensions.json`）を入れるよう案内される。
   - C# Dev Kit: C# の編集、ビルド、デバッグ、テスト
   - REST Client: `.http` ファイルで API を試す

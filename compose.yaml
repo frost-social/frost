@@ -1,9 +1,11 @@
 # 開発用。PostgreSQL と Mailpit を手元で動かす。
 # パスワードは .env の POSTGRES_PASSWORD から読む。.env はコミットしない。
 # 書き方は .env.example を見る。
+# イメージはダイジェストで固定する。外へ通信できない環境では取得し直せないため、
+# 取得したものと同じイメージを確実に使う。
 services:
   db:
-    image: postgres:18
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     environment:
       POSTGRES_USER: frost
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env に POSTGRES_PASSWORD を書いてください（.env.example を見る）}
@@ -14,7 +16,10 @@ services:
       - db-data:/var/lib/postgresql
   # 開発用のメールの送り先。送ったメールは外に出ず、http://localhost:8025 で見られる。
   mail:
-    image: axllent/mailpit
+    image: axllent/mailpit@sha256:e8e223dffcee725fc0e54371980e4c640a8994bcc38426a381f71988ef0749ec
+    environment:
+      # 新しい版の確認で外へ通信しないようにする。
+      MP_DISABLE_VERSION_CHECK: "true"
     ports:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
