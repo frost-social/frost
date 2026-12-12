@@ -46,11 +46,11 @@
    docker compose up -d
    ```
 
-2. データベースの表を作る、または最新にする。
+2. データベースの表を作る、または最新にする。`-- --environment Development` は、開発中の設定（`.env` のパスワードなど）で動かすために付ける。
 
    ```
    cd server
-   dotnet ef database update --project Frost.Core --startup-project Frost.Web.Bff
+   dotnet ef database update --project Frost.Core --startup-project Frost.Web.Bff -- --environment Development
    ```
 
 3. サーバー（Frost.Web.Bff）を起動する。http://localhost:5070 で動く。
@@ -103,8 +103,8 @@ Frost.Web.Bff の設定は `appsettings.json`、`appsettings.Development.json`�
 
 ```
 cd server
-dotnet ef migrations add <変更の名前> --project Frost.Core --startup-project Frost.Web.Bff --output-dir Data/Migrations
-dotnet ef database update --project Frost.Core --startup-project Frost.Web.Bff
+dotnet ef migrations add <変更の名前> --project Frost.Core --startup-project Frost.Web.Bff --output-dir Data/Migrations -- --environment Development
+dotnet ef database update --project Frost.Core --startup-project Frost.Web.Bff -- --environment Development
 ```
 
 あわせて、表の形の一覧 [schema.sql](schema.sql) を書き直す。schema.sql は、EF Core のモデルから書き出した、すべての表の `CREATE TABLE` で、Identity から受け継いだ列も含む。手では書き換えない。
@@ -117,7 +117,7 @@ $env:FROST_UPDATE_SCHEMA=1; dotnet test  # PowerShell（終わったら Remove-I
 
 書き直し忘れると、テスト（`SchemaTests`）が失敗する。
 
-まだコミットしていないマイグレーションを取り消すときは `dotnet ef migrations remove`（同じ `--project` と `--startup-project` を付ける）。
+まだコミットしていないマイグレーションを取り消すときは `dotnet ef migrations remove`（同じ `--project`、`--startup-project`、`-- --environment Development` を付ける）。
 
 表や列の名前は、`UseSnakeCaseNamingConvention` で snake_case になる（例: `NormalizedEmail` は `normalized_email`）。SQL を直接書くときは、この名前を使う。
 

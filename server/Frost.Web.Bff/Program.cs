@@ -1,6 +1,8 @@
 using Frost.Core;
 using Frost.Web.Bff.Accounts;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.FileProviders.Physical;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -9,8 +11,11 @@ if (builder.Environment.IsDevelopment())
 {
     // 開発中は、リポジトリのルートの .env を読む。KEY=値 の形なので、INI ファイルとして読める。
     // パスワードを .env の 1 か所にだけ書き、compose と同じ値を使うため。
-    var envFile = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", "..", ".env"));
-    builder.Configuration.AddIniFile(envFile, optional: true);
+    // ファイルを読む部品（PhysicalFileProvider）は、既定では . で始まる名前のファイルを見ない。
+    // そのままでは .env が「ない」ことになるので、見ないファイルの決まり（ExclusionFilters）を外して読む。
+    var repoRoot = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", ".."));
+    builder.Configuration.AddIniFile(
+        new PhysicalFileProvider(repoRoot, ExclusionFilters.None), ".env", optional: true, reloadOnChange: false);
 
     // 接続文字列にパスワードがなければ、.env の POSTGRES_PASSWORD を足す
     var connectionString = builder.Configuration.GetConnectionString("Frost");
