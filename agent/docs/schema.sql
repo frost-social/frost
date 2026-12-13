@@ -1,5 +1,5 @@
 -- このファイルは自動で作られる。手で書き換えない。
--- EF Core のモデル（server/Frost.Core）から書き出した、すべてのテーブルの形。
+-- EF Core のモデル（Server/Frost.Core）から書き出した、すべてのテーブルの形。
 -- 書き直し方は agent/docs/development.md の「テーブルの定義を変える」を見る。
 
 CREATE TABLE users (

@@ -15,7 +15,7 @@ Frost の開発で使う用語と、このプロジェクトでの意味。く�
 | Frost.Api | 画面を問わない共通の API。まだ作らない。URL の `/api/...` は、これのために空けてある |
 | web | 画面。Vite と React（TypeScript）で作る Web アプリ。Frost.Web.Bff だけを呼ぶ |
 | SPA | Single Page Application。ページを読み直さずに画面を切り替える Web アプリ。web はこの形で、ログイン画面もこの中に作る |
-| ソリューション | `server/Frost.slnx`。サーバー側のプロジェクトをまとめたもの |
+| ソリューション | `Server/Frost.slnx`。サーバー側のプロジェクトをまとめたもの |
 
 ## SNS の機能
 
@@ -72,15 +72,15 @@ Frost の開発で使う用語と、このプロジェクトでの意味。く�
 | PostgreSQL | Frost が使うデータベース |
 | EF Core | Entity Framework Core。C# からデータベースを扱う仕組み。テーブルの定義も C# で書く |
 | Npgsql | EF Core から PostgreSQL を使うための部品 |
-| エンティティ | テーブルの 1 行を表す C# のクラス（`User` など） |
+| エンティティ | テーブルの 1 行を表す C# のクラス（`User` など）。`Frost.Core/Database/Entities/` に置く |
 | `FrostDbContext` | Frost のデータベースへの窓口になるクラス。どのテーブルがあるかを持つ |
 | LINQ | C# の中で、データの絞り込みや並べ替えを書く書き方。データベースへの問い合わせは、普段これで書く |
-| マイグレーション | テーブルの形を変えるためのコード。C# のモデルを変えたら、`dotnet-ef` で作り、データベースに反映する。`server/Frost.Core/Data/Migrations/` に入る |
+| マイグレーション | テーブルの形を変えるためのコード。C# のモデルを変えたら、`dotnet-ef` で作り、データベースに反映する。`Server/Frost.Core/Database/Migrations/` に入る |
 | `dotnet-ef` | EF Core のコマンドラインの道具。マイグレーションを作る・反映する・取り消すのに使う。リポジトリのローカルツール |
 | ローカルツール | PC 全体ではなく、リポジトリの中だけで使う `dotnet` の道具。版は `dotnet-tools.json` に書き、`dotnet tool restore` で入れる |
 | `schema.sql` | すべてのテーブルの `CREATE TABLE`。EF Core のモデルから書き出したもので、手では書き換えない |
 | snake_case | 単語を `_` でつなぐ名前の付け方。テーブルと列の名前はこれになる（`NormalizedEmail` は `normalized_email`） |
-| インデックス | 検索を速くするための索引。すべて `Frost.Core/Data/Indexes.cs` に書く |
+| インデックス | 検索を速くするための索引。すべて `Frost.Core/Database/Indexes.cs` に書く |
 | 外部キー | ほかのテーブルの行を指す列。Frost では、すべて `ON DELETE RESTRICT` にする |
 | カスケード削除 | 親の行を消すと、子の行もまとめて消える動き。Frost では使わない |
 | Fluent API | 属性で書けないテーブルの設定（既定値など）を、C# のメソッドで書く書き方 |

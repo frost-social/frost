@@ -30,7 +30,7 @@ Frost は SNS を開発するプロジェクト。このファイルには、開
 1 つのリポジトリにまとめる。
 
 ```
-server/        C#（ASP.NET Core）。ソリューションは Frost.slnx
+Server/        C#（ASP.NET Core）。ソリューションは Frost.slnx
   Frost.Core/      処理の中身（投稿、フォロー、権限、DB の扱いなど）
   Frost.Web.Bff/   web 用の入口（BFF）。Core を直接呼ぶだけで、処理の中身は書かない
 web/               React（Vite）。Frost.Web.Bff だけを呼ぶ
@@ -39,19 +39,21 @@ compose.yaml       PostgreSQL などを Docker で動かす
 tools/             開発を助けるスクリプト
 ```
 
+フォルダの名前は、`Server/` とその下は .NET の慣習に合わせて大文字で始め、それ以外は小文字にする。`Server/` と `web/` で大文字・小文字が違うのは、このため。
+
 ## サーバーの入口
 
 - 最初は web 用の BFF（Frost.Web.Bff）だけを作る。画面を問わない共通の API（Frost.Api）は、まだ作らない。
 - web は Frost.Web.Bff だけを呼ぶ。ログインは Cookie で行う。ログイン画面も web の SPA の中に作る。
 - Frost.Web.Bff の URL は `/web/...` にする（例: `/web/account/login`）。誰のための入口かを表すため。`/api/...` は、画面を問わない共通の API（Frost.Api）のために空けておく。
 - Frost.Web.Bff は Core を直接呼ぶ。HTTP でほかの API を呼んで中継はしない。
-- サーバー側で動くもの（ほかの入口や、認可サーバーなど）を足すときは、`server/` の下に、同じソリューションのプロジェクトとして足す。
+- サーバー側で動くもの（ほかの入口や、認可サーバーなど）を足すときは、`Server/` の下に、同じソリューションのプロジェクトとして足す。
 - 処理の中身と権限の確かめは Core に置く。あとで入口（mobile 用の入口や Frost.Api など）を足したとき、どの入口からも同じ決まりが通るようにするため。
 
 ## 文字列の長さの数え方
 
 - 文字列の長さは、すべてコードポイントで数える。サーバーでも画面でも同じ。
-- サーバー（C#）では `Frost.Core.Text.TextUtility.CountCodePoints` を使う。`string.Length` は UTF-16 の単位で数え、絵文字などを 2 と数えるので、長さの確かめには使わない。
+- サーバー（C#）では `Frost.Core.Common.TextUtility.CountCodePoints` を使う。`string.Length` は UTF-16 の単位で数え、絵文字などを 2 と数えるので、長さの確かめには使わない。
 - 画面（TypeScript）では `[...text].length` で数える。`text.length` と、HTML の入力欄の `maxlength` は UTF-16 の単位で数えるので、そのままでは使わない。
 - PostgreSQL の `varchar(n)` もコードポイントで数えるので、同じ上限で揃えれば、確かめを通った値がデータベースで溢れることはない。
 - 組み合わせでできた絵文字（家族の絵文字など）は、見た目は 1 文字でも、いくつかの文字として数える。
@@ -62,13 +64,13 @@ tools/             開発を助けるスクリプト
 - 普段は LINQ で書く。タイムラインなど、SQL のほうが分かりやすく速い所だけ、`FromSql` や `SqlQuery` で SQL を直接書く。
 - SQL には、値を必ずパラメーターとして渡す。`Raw` の付くメソッド（`FromSqlRaw` など）に、入力から組み立てた文字列を渡さない。SQL インジェクションを防ぐため。
 - テーブルの形は EF Core のマイグレーションで管理する。
-- `DbContext` とエンティティは `Frost.Core` に置く。
+- `DbContext` は `Frost.Core/Database/` に、エンティティはすべて `Frost.Core/Database/Entities/` に置く。エンティティを使う処理は、機能ごとのフォルダ（`Accounts/` など）に置く。
 - テーブルの定義は、次のように書き分ける。テーブルの定義が散らばって分かりにくくならないよう、置き場所をそろえるため。
   - 列（長さ、外部キー、削除の動きなど）は、エンティティのクラスに属性で書く。
   - テーブルの名前は、`FrostDbContext` のプロパティの名前を snake_case にしたものになる（`Users` は `users`）。
-  - インデックスは、一意のものも含めて `Frost.Core/Data/Indexes.cs` にだけ書く。`[Index]` 属性は使わない。すべてのテーブルのインデックスを 1 か所で見渡し、クエリと見比べて決めるため。
+  - インデックスは、一意のものも含めて `Frost.Core/Database/Indexes.cs` にだけ書く。`[Index]` 属性は使わない。すべてのテーブルのインデックスを 1 か所で見渡し、クエリと見比べて決めるため。
   - 属性で書けないそのほかの設定（既定値、チェック制約など）は、要るテーブルだけ、テーブルごとの設定ファイル（`IEntityTypeConfiguration`）に Fluent API で書く。
-- 外部キーはカスケード削除にしない。すべて `ON DELETE RESTRICT` にする（`Frost.Core/Data/ForeignKeys.cs` で一括で当てる。例外は作れない）。親の行を消すと、知らないうちに子の行までまとめて消えることを防ぐため。親を消すときは、子の行を先に、処理の中で明示的に消す。
+- 外部キーはカスケード削除にしない。すべて `ON DELETE RESTRICT` にする（`Frost.Core/Database/ForeignKeys.cs` で一括で当てる。例外は作れない）。親の行を消すと、知らないうちに子の行までまとめて消えることを防ぐため。親を消すときは、子の行を先に、処理の中で明示的に消す。
 - すべてのテーブルの形は、EF Core のモデルから書き出した [schema.sql](schema.sql) で読める。テーブルの定義を変えたら書き直す。書き直し忘れはテストで分かる。
 
 ## 最初に作る機能
