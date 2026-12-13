@@ -64,7 +64,7 @@ public static class AccountEndpoints
         switch (result)
         {
             case CredentialCheck.Succeeded:
-                var token = await sessions.CreateAsync(user!.Id, ct);
+                var token = await sessions.CreateAsync(user!.Id, req.RememberMe, ct);
                 SessionCookie.Append(http, token, persistent: req.RememberMe);
                 return TypedResults.NoContent();
             case CredentialCheck.LockedOut:

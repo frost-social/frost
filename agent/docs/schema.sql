@@ -34,6 +34,7 @@ CREATE TABLE sessions (
     id uuid NOT NULL,
     user_id uuid NOT NULL,
     token_hash bytea NOT NULL,
+    persistent boolean NOT NULL,
     created_at timestamp with time zone NOT NULL,
     expires_at timestamp with time zone NOT NULL,
     refreshed_at timestamp with time zone NOT NULL,

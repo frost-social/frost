@@ -23,6 +23,20 @@ public static class AccountRules
     public const int MaxFailedLogins = 5;
     public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(5);
 
+    /// <summary>
+    /// 使わせないユーザー名。小文字で書く。運営や Frost の画面と取り違えられる名前で、完全に同じときだけ断る。
+    /// 足しても、すでに登録されている名前はそのまま使える。
+    /// </summary>
+    private static readonly HashSet<string> ReservedUserNames =
+    [
+        // 運営と取り違えるもの
+        "admin", "administrator", "moderator", "staff", "official", "support", "help", "info", "contact", "security",
+        "system", "root", "webmaster", "postmaster", "abuse", "noreply", "no_reply",
+        "frost", "frost_official", "frost_support",
+        // 画面の URL と取り違えるもの
+        "home", "login", "logout", "register", "settings", "search", "about", "terms", "privacy", "notifications",
+    ];
+
     /// <summary>大文字と小文字を区別しないため、小文字にそろえる。</summary>
     public static string Normalize(string value)
     {
@@ -41,6 +55,8 @@ public static class AccountRules
                 $"ユーザー名は {UserNameMinLength}〜{UserNameMaxLength} 文字にしてください。"));
         else if (!userName.All(IsUserNameChar))
             errors.Add(new("userName", "invalid_characters", "ユーザー名に使えるのは、英数字と _ だけです。"));
+        else if (ReservedUserNames.Contains(Normalize(userName)))
+            errors.Add(new("userName", "reserved", "このユーザー名は使えません。"));
 
         if (string.IsNullOrWhiteSpace(email))
             errors.Add(new("email", "required", "メールアドレスを入れてください。"));

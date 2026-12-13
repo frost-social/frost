@@ -1,11 +1,14 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Frost.Core.Accounts;
 using Frost.Core.Database;
 using Frost.Web.Bff.Tests.Testing;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Frost.Web.Bff.Tests.Accounts;
@@ -158,6 +161,92 @@ public partial class AccountFlowTests(FrostAppFactory factory) : IClassFixture<F
         Assert.Contains("samesite=strict", rememberedCookie, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task セッションの期限が延びたら_ログインしたままのときだけ_Cookie_も渡し直す(bool rememberMe)
+    {
+        var client = factory.CreateClient(new() { HandleCookies = false });
+        var (userName, _) = await RegisterConfirmed(client);
+        var login = await client.PostAsJsonAsync("/web/account/login",
+            new { userNameOrEmail = userName, password = Password, rememberMe });
+        var cookie = login.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("frost_session=")).Split(';')[0];
+
+        // 延ばしてから 1 時間たっていなければ、渡し直さない
+        var soon = await SendWithCookie(client, HttpMethod.Get, "/web/account/me", cookie);
+        Assert.Equal(HttpStatusCode.OK, soon.StatusCode);
+        Assert.False(soon.Headers.Contains("Set-Cookie"));
+
+        await MakeSessionOld(userName);
+        var later = await SendWithCookie(client, HttpMethod.Get, "/web/account/me", cookie);
+
+        Assert.Equal(HttpStatusCode.OK, later.StatusCode);
+        Assert.Equal(rememberMe, later.Headers.Contains("Set-Cookie"));
+        if (rememberMe)
+        {
+            var renewed = later.Headers.GetValues("Set-Cookie").Single();
+            Assert.StartsWith(cookie + ";", renewed);
+            Assert.Contains("max-age=2592000", renewed, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public async Task 期限の延びる要求でログアウトしても_Cookie_は消える()
+    {
+        var client = factory.CreateClient(new() { HandleCookies = false });
+        var (userName, _) = await RegisterConfirmed(client);
+        var login = await client.PostAsJsonAsync("/web/account/login",
+            new { userNameOrEmail = userName, password = Password, rememberMe = true });
+        var cookie = login.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("frost_session=")).Split(';')[0];
+        await MakeSessionOld(userName);
+
+        var logout = await SendWithCookie(client, HttpMethod.Post, "/web/account/logout", cookie);
+
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        Assert.StartsWith("frost_session=;", logout.Headers.GetValues("Set-Cookie").Last());
+    }
+
+    [Fact]
+    public async Task 期限を延ばすのと同時にログアウトされたら_ログインしていないものとして扱う()
+    {
+        var client = factory.CreateClient(new() { HandleCookies = false });
+        var (userName, _) = await RegisterConfirmed(client);
+        var login = await Login(client, userName);
+        var token = login.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("frost_session="))
+            .Split(';')[0]["frost_session=".Length..];
+        await MakeSessionOld(userName);
+
+        // セッションを探した後、期限を延ばす直前に、ほかの要求がログアウトした状態を作る
+        var options = new DbContextOptionsBuilder<FrostDbContext>();
+        FrostDbContext.Configure(options, TestDatabase.ConnectionString);
+        options.AddInterceptors(new LogoutBeforeUpdate(client, $"frost_session={token}"));
+        await using var db = new FrostDbContext(options.Options);
+
+        var (session, extended) = await new SessionService(db, TimeProvider.System).FindAsync(token);
+
+        Assert.Null(session);
+        Assert.False(extended);
+    }
+
+    [Fact]
+    public async Task メールを送れなくても登録は成功し_後から送り直せる()
+    {
+        var client = factory.CreateClient();
+        var (userName, email) = NewUser();
+        factory.Emails.SetFailing(email, true);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Register(client, userName, email)).StatusCode);
+        Assert.Null(factory.Emails.LatestTo(email));
+        // 送り直しも失敗を伝えない。アカウントがあることが分かってしまうため
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.PostAsJsonAsync("/web/account/resend-confirmation", new { email })).StatusCode);
+
+        factory.Emails.SetFailing(email, false);
+        await client.PostAsJsonAsync("/web/account/resend-confirmation", new { email });
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.PostAsJsonAsync("/web/account/confirm-email", new { token = ConfirmationToken(email) })).StatusCode);
+    }
+
     [Fact]
     public async Task 送り直したら_前のトークンは使えない()
     {
@@ -273,6 +362,28 @@ public partial class AccountFlowTests(FrostAppFactory factory) : IClassFixture<F
         var request = new HttpRequestMessage(method, path);
         request.Headers.Add("Cookie", cookie);
         return client.SendAsync(request);
+    }
+
+    /// <summary>期限を前に延ばしてから 2 時間たったことにする。</summary>
+    private async Task MakeSessionOld(string userName)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FrostDbContext>();
+        var updated = await db.Sessions.Where(s => s.User.UserName == userName)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.RefreshedAt, DateTimeOffset.UtcNow.AddHours(-2)));
+        Assert.Equal(1, updated);
+    }
+
+    /// <summary>データベースを書き換える直前に、ログアウトの API を呼ぶ。</summary>
+    private class LogoutBeforeUpdate(HttpClient client, string cookie) : DbCommandInterceptor
+    {
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken ct = default)
+        {
+            var logout = await SendWithCookie(client, HttpMethod.Post, "/web/account/logout", cookie);
+            Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+            return result;
+        }
     }
 
     /// <summary>確認のメールに載ったリンクから、トークンを取り出す。</summary>

@@ -13,6 +13,9 @@ public class Session
 
     public required byte[] TokenHash { get; set; }
 
+    /// <summary>「ログインしたままにする」を選んだか。期限を延ばすときに、Cookie も渡し直すかを決めるのに使う。</summary>
+    public bool Persistent { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset ExpiresAt { get; set; }
 

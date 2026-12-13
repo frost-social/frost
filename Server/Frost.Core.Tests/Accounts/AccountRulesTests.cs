@@ -25,10 +25,18 @@ public class AccountRulesTests
     [InlineData("frost-user", "invalid_characters")]
     [InlineData("ふろすと_user", "invalid_characters")]
     [InlineData("", "required")]
+    [InlineData("admin", "reserved")]
+    [InlineData("Frost_Official", "reserved")]
     public void ユーザー名の誤り(string userName, string code)
     {
         var error = Assert.Single(AccountRules.Validate(userName, "user@example.com", "correct horse battery"));
         Assert.Equal(("userName", code), (error.Field, error.Code));
+    }
+
+    [Fact]
+    public void 使わせない名前を含むだけのユーザー名は使える()
+    {
+        Assert.Empty(AccountRules.Validate("admin_taro", "user@example.com", "correct horse battery"));
     }
 
     [Theory]

@@ -3,6 +3,7 @@ using Frost.Core.Database;
 using Frost.Core.Database.Entities;
 using Frost.Core.Mail;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
 
@@ -33,8 +34,12 @@ public class AccountService(
     FrostDbContext db,
     IEmailSender mail,
     IOptions<FrostOptions> options,
-    TimeProvider time)
+    TimeProvider time,
+    ILogger<AccountService> logger)
 {
+    /// <summary>メールの送信を打ち切るまでの時間。メールのサーバーが応えないときに、利用者を待たせ続けないため。</summary>
+    private static readonly TimeSpan EmailSendTimeout = TimeSpan.FromSeconds(10);
+
     public async Task<AccountResult> RegisterAsync(
         string? userName, string? email, string? password, CancellationToken ct = default)
     {
@@ -78,7 +83,7 @@ public class AccountService(
             return new([pg.ConstraintName?.Contains("user_name") == true ? DuplicateUserName : DuplicateEmail]);
         }
 
-        await SendConfirmationAsync(user, token, ct);
+        await SendConfirmationAsync(user, token);
         return AccountResult.Success;
     }
 
@@ -121,7 +126,7 @@ public class AccountService(
         var token = AddConfirmation(user, time.GetUtcNow());
         await db.SaveChangesAsync(ct);
 
-        await SendConfirmationAsync(user, token, ct);
+        await SendConfirmationAsync(user, token);
     }
 
     /// <summary>
@@ -205,7 +210,11 @@ public class AccountService(
         return token;
     }
 
-    private async Task SendConfirmationAsync(User user, string token, CancellationToken ct)
+    /// <summary>
+    /// 確認のメールを送る。送れなくても例外は投げず、ログに残す。登録は済んでいて、後から送り直せるため。
+    /// 利用者の接続が切れても送信をやめないよう、要求の CancellationToken は受け取らない。
+    /// </summary>
+    private async Task SendConfirmationAsync(User user, string token)
     {
         var baseUrl = options.Value.WebBaseUrl.TrimEnd('/');
         var link = $"{baseUrl}/confirm-email?token={token}";
@@ -221,7 +230,17 @@ public class AccountService(
             このメールに心当たりがない場合は、何もせずに削除してください。
             """;
 
-        await mail.SendAsync(user.Email, "メールアドレスの確認", body, ct);
+        using var timeout = new CancellationTokenSource(EmailSendTimeout);
+        try
+        {
+            await mail.SendAsync(user.Email, "メールアドレスの確認", body, timeout.Token);
+        }
+        catch (Exception e)
+        {
+            // メールのサーバーが返す誤りの文には、宛先が入ることがある。ログに残さないよう、例外はそのまま渡さず、宛先を伏せる
+            logger.LogError("確認のメールを送れませんでした。ユーザー: {UserId}、誤り: {ErrorType} {ErrorMessage}",
+                user.Id, e.GetType().Name, e.Message.Replace(user.Email, "(宛先)", StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     private static readonly AccountError DuplicateUserName =
