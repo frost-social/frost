@@ -7,7 +7,7 @@ namespace Frost.Core.Accounts;
 public record AccountError(string Field, string Code, string Message);
 
 /// <summary>
-/// アカウントの決まり。設計は agent/docs/account.md にある。長さはすべてコードポイントで数える。
+/// アカウントの決まり。長さはすべてコードポイントで数える。
 /// </summary>
 public static class AccountRules
 {

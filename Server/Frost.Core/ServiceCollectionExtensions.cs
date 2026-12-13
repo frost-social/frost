@@ -17,7 +17,7 @@ public static class ServiceCollectionExtensions
     {
         var connectionString = configuration.GetConnectionString("Frost")
             ?? throw new InvalidOperationException(
-                "接続文字列 ConnectionStrings:Frost がありません。agent/docs/development.md を見てください。");
+                "接続文字列 ConnectionStrings:Frost がありません。README.md を見てください。");
 
         services.AddDbContext<FrostDbContext>(o => FrostDbContext.Configure(o, connectionString));
 

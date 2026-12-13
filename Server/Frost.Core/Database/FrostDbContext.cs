@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Frost.Core.Database;
 
 /// <summary>
-/// テーブルの定義の置き場所（agent/docs/policy.md の「データベースの扱い」を見る）:
+/// テーブルの定義の置き場所:
 /// 列はエンティティのクラスに属性で、インデックスは Indexes.cs に、
 /// 属性で書けないそのほかの設定はテーブルごとの設定ファイル（IEntityTypeConfiguration）に書く。
 /// テーブルの名前は、ここにあるプロパティの名前を snake_case にしたものになる（Users は users）。

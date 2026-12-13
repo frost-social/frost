@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Frost.Core.Tests.Database;
 
 /// <summary>
-/// agent/docs/schema.sql が、EF Core のモデルから書き出したテーブルの形と一致するかを確かめる。
+/// Frost.Core/Database/schema.sql が、EF Core のモデルから書き出したテーブルの形と一致するかを確かめる。
 /// テーブルの定義を変えたら、環境変数 FROST_UPDATE_SCHEMA=1 を付けてテストを動かすと、schema.sql を書き直す。
 /// </summary>
 public class SchemaTests
@@ -15,7 +15,7 @@ public class SchemaTests
     public void SchemaSqlIsUpToDate()
     {
         var expected = GenerateSchema();
-        var path = Path.Combine(FindRepositoryRoot(), "agent", "docs", "schema.sql");
+        var path = Path.Combine(FindServerDirectory(), "Frost.Core", "Database", "schema.sql");
 
         if (Environment.GetEnvironmentVariable(UpdateVariable) == "1")
         {
@@ -40,18 +40,18 @@ public class SchemaTests
         return $"""
             -- このファイルは自動で作られる。手で書き換えない。
             -- EF Core のモデル（Server/Frost.Core）から書き出した、すべてのテーブルの形。
-            -- 書き直し方は agent/docs/development.md の「テーブルの定義を変える」を見る。
+            -- 書き直し方は README.md の「テスト」を見る。
 
             {script}
 
             """;
     }
 
-    private static string FindRepositoryRoot()
+    private static string FindServerDirectory()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "AGENTS.md")))
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Frost.slnx")))
             dir = dir.Parent;
-        return dir?.FullName ?? throw new InvalidOperationException("リポジトリのルート（AGENTS.md のある所）が見つかりません。");
+        return dir?.FullName ?? throw new InvalidOperationException("Server フォルダ（Frost.slnx のある所）が見つかりません。");
     }
 }

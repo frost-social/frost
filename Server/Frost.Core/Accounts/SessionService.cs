@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Frost.Core.Accounts;
 
 /// <summary>
-/// ログイン状態（セッション）を作る、確かめる、消す。設計は agent/docs/account.md の「ログイン状態（セッション）」にある。
+/// ログイン状態（セッション）を作る、確かめる、消す。
 /// トークンを要求のどこから読むか（Cookie など）は、入口の側で決める。
 /// </summary>
 public class SessionService(FrostDbContext db, TimeProvider time)

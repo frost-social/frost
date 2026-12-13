@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Frost.Web.Bff.Tests.Accounts;
 
 /// <summary>
-/// アカウントの API（agent/docs/account.md）を、登録からログアウトまで、HTTP で呼んで確かめる。
+/// アカウントの API を、登録からログアウトまで、HTTP で呼んで確かめる。
 /// テストどうしがぶつからないよう、テストごとに別のユーザーを作る。
 /// </summary>
 public partial class AccountFlowTests(FrostAppFactory factory) : IClassFixture<FrostAppFactory>

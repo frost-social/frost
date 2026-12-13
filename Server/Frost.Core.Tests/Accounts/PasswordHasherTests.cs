@@ -2,7 +2,7 @@ using Frost.Core.Accounts;
 
 namespace Frost.Core.Tests.Accounts;
 
-/// <summary>パスワードのハッシュ（agent/docs/account.md の「パスワードの保存」）を確かめる。</summary>
+/// <summary>パスワードのハッシュ（PasswordHasher）を確かめる。</summary>
 public class PasswordHasherTests
 {
     [Fact]

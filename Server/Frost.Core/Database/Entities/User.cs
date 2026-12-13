@@ -4,7 +4,7 @@ using Frost.Core.Accounts;
 namespace Frost.Core.Database.Entities;
 
 /// <summary>
-/// アカウント（users テーブル）。設計は agent/docs/account.md にある。インデックスは Database/Indexes.cs にある。
+/// アカウント（users テーブル）。インデックスは Database/Indexes.cs にある。
 /// </summary>
 public class User
 {

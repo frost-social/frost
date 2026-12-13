@@ -28,7 +28,7 @@ public enum CredentialCheck
 }
 
 /// <summary>
-/// アカウントの登録、メールアドレスの確認、ログインできるかの確かめ。設計は agent/docs/account.md にある。
+/// アカウントの登録、メールアドレスの確認、ログインできるかの確かめ。
 /// </summary>
 public class AccountService(
     FrostDbContext db,

@@ -14,7 +14,7 @@ public enum PasswordCheck
 }
 
 /// <summary>
-/// パスワードのハッシュ。設計は agent/docs/account.md の「パスワードの保存」にある。
+/// パスワードのハッシュ。
 /// 暗号の計算は .NET の標準の部品に任せ、ここでは保存する形と確かめ方だけを書く。
 /// 保存する形: pbkdf2-sha256$回数$ソルト$ハッシュ（ソルトとハッシュは Base64）
 /// </summary>

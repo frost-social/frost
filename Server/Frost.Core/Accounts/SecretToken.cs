@@ -5,7 +5,7 @@ using System.Text;
 namespace Frost.Core.Accounts;
 
 /// <summary>
-/// メールアドレスの確認やセッションに使うトークン。設計は agent/docs/account.md の「トークン」にある。
+/// メールアドレスの確認やセッションに使うトークン。
 /// 渡すのはトークンそのもの、データベースに保存するのは SHA-256 のハッシュ。
 /// </summary>
 public static class SecretToken

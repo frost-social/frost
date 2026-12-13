@@ -3,7 +3,7 @@ using Frost.Core.Accounts;
 namespace Frost.Web.Bff.Accounts;
 
 /// <summary>
-/// セッションのトークンを web に渡す Cookie。決まりは agent/docs/account.md の「安全のための決まり」にある。
+/// セッションのトークンを web に渡す Cookie。
 /// </summary>
 public static class SessionCookie
 {
