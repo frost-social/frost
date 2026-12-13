@@ -27,8 +27,6 @@ public class FrostDbContext(DbContextOptions<FrostDbContext> options) : DbContex
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
-        base.OnModelCreating(builder);
-
         builder.ApplyConfigurationsFromAssembly(typeof(FrostDbContext).Assembly);
         Indexes.Configure(builder);
         ForeignKeys.Configure(builder);
