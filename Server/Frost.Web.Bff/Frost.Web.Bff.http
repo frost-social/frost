@@ -18,12 +18,11 @@ Content-Type: application/json
   "email": "user@example.com"
 }
 
-### メールアドレスの確認（userId と token は、Mailpit に届いたメールのリンクから写す）
+### メールアドレスの確認（token は、Mailpit に届いたメールのリンクから写す）
 POST {{host}}/web/account/confirm-email
 Content-Type: application/json
 
 {
-  "userId": "00000000-0000-0000-0000-000000000000",
   "token": ""
 }
 

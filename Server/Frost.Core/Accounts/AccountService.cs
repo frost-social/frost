@@ -82,28 +82,24 @@ public class AccountService(
         return AccountResult.Success;
     }
 
-    /// <summary>メールアドレスを確認する。リンクが正しくないか、期限が切れていれば false。</summary>
-    public async Task<bool> ConfirmEmailAsync(Guid userId, string? token, CancellationToken ct = default)
+    /// <summary>
+    /// メールアドレスを確認する。リンクが正しくないか、期限が切れていれば false。
+    /// リンクをもう一度開いても誤りにならないよう、使ったトークンは消さず、期限まで残す。
+    /// </summary>
+    public async Task<bool> ConfirmEmailAsync(string? token, CancellationToken ct = default)
     {
         if (string.IsNullOrEmpty(token))
             return false;
 
-        var user = await db.Users.FindAsync([userId], ct);
-        if (user is null)
-            return false;
-        if (user.EmailConfirmed)
-            return true;
-
         var hash = SecretToken.Hash(token);
         var now = time.GetUtcNow();
-        var found = await db.EmailConfirmations.AnyAsync(
-            c => c.UserId == userId && c.TokenHash == hash && c.ExpiresAt > now, ct);
-        if (!found)
+        var confirmation = await db.EmailConfirmations
+            .Include(c => c.User)
+            .SingleOrDefaultAsync(c => c.TokenHash == hash && c.ExpiresAt > now, ct);
+        if (confirmation is null)
             return false;
 
-        user.EmailConfirmed = true;
-        // 使ったトークンは消す。ほかに送ったトークンも要らなくなるので、まとめて消す
-        db.EmailConfirmations.RemoveRange(db.EmailConfirmations.Where(c => c.UserId == userId));
+        confirmation.User.EmailConfirmed = true;
         await db.SaveChangesAsync(ct);
         return true;
     }
@@ -212,7 +208,7 @@ public class AccountService(
     private async Task SendConfirmationAsync(User user, string token, CancellationToken ct)
     {
         var baseUrl = options.Value.WebBaseUrl.TrimEnd('/');
-        var link = $"{baseUrl}/confirm-email?userId={user.Id}&token={token}";
+        var link = $"{baseUrl}/confirm-email?token={token}";
 
         var body = $"""
             {user.UserName} さん

@@ -45,11 +45,11 @@
 
 ## トークン
 
-メールアドレスの確認とログイン状態には、トークン（推測できない、使い捨ての値）を使う。
+メールアドレスの確認とログイン状態には、トークン（推測できない値）を使う。
 
 - 32 バイトの乱数（`RandomNumberGenerator`）から作り、Base64Url にして渡す。
 - データベースには、トークンそのものではなく SHA-256 のハッシュを保存する。データベースの中身が漏れても、そのままでは使えないようにするため。トークンは十分に長い乱数なので、パスワードのように回数を重ねたハッシュは要らない。
-- メールアドレスの確認のトークンは 24 時間もつ。一度使ったら消す。送り直したら、前のトークンは消す。
+- メールアドレスの確認のトークンは 24 時間もつ。使っても消さず、期限まで残す。リンクをもう一度開いたときに、誤りにしないため。送り直したら、前のトークンは消す。
 
 ## ログイン状態（セッション）
 
@@ -72,7 +72,7 @@ Frost.Web.Bff の `/web/account` にある。誤りは Problem Details（RFC 945
 | API | 内容 | 成功 | 主な失敗 |
 |---|---|---|---|
 | `POST /register` | 登録。`userName`、`email`、`password` | 204。確認のメールを送る | 400 入力の誤り |
-| `POST /confirm-email` | メールアドレスの確認。`userId`、`token` | 204 | 400 `invalid_token` |
+| `POST /confirm-email` | メールアドレスの確認。`token` | 204 | 400 `invalid_token` |
 | `POST /resend-confirmation` | 確認のメールを送り直す。`email` | いつも 204 | |
 | `POST /login` | ログイン。`userNameOrEmail`、`password`、`rememberMe` | 204。Cookie を返す | 401 `invalid_credentials`、403 `email_not_confirmed`、429 `locked_out` |
 | `POST /logout` | ログアウト | 204 | 401 ログインしていない |
@@ -88,7 +88,7 @@ Frost.Web.Bff の `/web/account` にある。誤りは Problem Details（RFC 945
 - 続けて 5 回ログインに失敗すると、5 分ログインできない。ログインに成功するか、ロックが解けたら、失敗の回数を 0 に戻す。
 - ログインの Cookie（`frost_session`）は、HttpOnly で、SameSite=Strict にする。ほかのサイトから送られた要求には Cookie が付かないので、CSRF を防げる。本番では HTTPS のときだけ送る。
 - `rememberMe` が true なら、Cookie に 30 日の期限を付ける。false なら期限を付けず、ブラウザを閉じると消えるようにする。どちらでも、サーバーのセッションは 30 日もつ。
-- 確認のメールのリンクは `{Frost:WebBaseUrl}/confirm-email?userId=...&token=...` の形。web の画面がこれを受けて `POST /confirm-email` を呼ぶ。
+- 確認のメールのリンクは `{Frost:WebBaseUrl}/confirm-email?token=...` の形。web の画面がこれを受けて `POST /confirm-email` を呼ぶ。
 
 ### まだしていないこと
 

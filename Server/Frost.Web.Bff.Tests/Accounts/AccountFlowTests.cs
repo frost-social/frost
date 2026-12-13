@@ -2,8 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Frost.Core.Database;
 using Frost.Web.Bff.Tests.Testing;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Frost.Web.Bff.Tests.Accounts;
 
@@ -28,8 +31,8 @@ public partial class AccountFlowTests(FrostAppFactory factory) : IClassFixture<F
         var beforeConfirm = await Login(client, userName);
         await AssertProblem(beforeConfirm, HttpStatusCode.Forbidden, "email_not_confirmed");
 
-        var (userId, token) = ConfirmationLink(email);
-        var confirm = await client.PostAsJsonAsync("/web/account/confirm-email", new { userId, token });
+        var token = ConfirmationToken(email);
+        var confirm = await client.PostAsJsonAsync("/web/account/confirm-email", new { token });
         Assert.Equal(HttpStatusCode.NoContent, confirm.StatusCode);
 
         // ログインする前は、自分の情報を取れない
@@ -161,18 +164,53 @@ public partial class AccountFlowTests(FrostAppFactory factory) : IClassFixture<F
         var client = factory.CreateClient();
         var (userName, email) = NewUser();
         await Register(client, userName, email);
-        var (userId, oldToken) = ConfirmationLink(email);
+        var oldToken = ConfirmationToken(email);
 
         Assert.Equal(HttpStatusCode.NoContent,
             (await client.PostAsJsonAsync("/web/account/resend-confirmation", new { email })).StatusCode);
-        var (_, newToken) = ConfirmationLink(email);
+        var newToken = ConfirmationToken(email);
         Assert.NotEqual(oldToken, newToken);
 
         await AssertProblem(
-            await client.PostAsJsonAsync("/web/account/confirm-email", new { userId, token = oldToken }),
+            await client.PostAsJsonAsync("/web/account/confirm-email", new { token = oldToken }),
             HttpStatusCode.BadRequest, "invalid_token");
         Assert.Equal(HttpStatusCode.NoContent,
-            (await client.PostAsJsonAsync("/web/account/confirm-email", new { userId, token = newToken })).StatusCode);
+            (await client.PostAsJsonAsync("/web/account/confirm-email", new { token = newToken })).StatusCode);
+    }
+
+    [Fact]
+    public async Task 確認のリンクは_期限までなら_もう一度開いても誤りにならない()
+    {
+        var client = factory.CreateClient();
+        var (userName, email) = NewUser();
+        await Register(client, userName, email);
+        var token = ConfirmationToken(email);
+
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.PostAsJsonAsync("/web/account/confirm-email", new { token })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.PostAsJsonAsync("/web/account/confirm-email", new { token })).StatusCode);
+    }
+
+    [Fact]
+    public async Task 期限の切れたトークンではメールアドレスを確認できない()
+    {
+        var client = factory.CreateClient();
+        var (userName, email) = NewUser();
+        await Register(client, userName, email);
+        var token = ConfirmationToken(email);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<FrostDbContext>();
+            await db.EmailConfirmations.Where(c => c.User.Email == email)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
+        }
+
+        await AssertProblem(
+            await client.PostAsJsonAsync("/web/account/confirm-email", new { token }),
+            HttpStatusCode.BadRequest, "invalid_token");
+        await AssertProblem(await Login(client, userName), HttpStatusCode.Forbidden, "email_not_confirmed");
     }
 
     [Fact]
@@ -181,9 +219,8 @@ public partial class AccountFlowTests(FrostAppFactory factory) : IClassFixture<F
         var client = factory.CreateClient();
         var (userName, email) = NewUser();
         await Register(client, userName, email);
-        var (userId, _) = ConfirmationLink(email);
 
-        var confirm = await client.PostAsJsonAsync("/web/account/confirm-email", new { userId, token = "wrong" });
+        var confirm = await client.PostAsJsonAsync("/web/account/confirm-email", new { token = "wrong" });
 
         await AssertProblem(confirm, HttpStatusCode.BadRequest, "invalid_token");
     }
@@ -225,9 +262,9 @@ public partial class AccountFlowTests(FrostAppFactory factory) : IClassFixture<F
     {
         var (userName, email) = NewUser();
         Assert.Equal(HttpStatusCode.NoContent, (await Register(client, userName, email)).StatusCode);
-        var (userId, token) = ConfirmationLink(email);
+        var token = ConfirmationToken(email);
         Assert.Equal(HttpStatusCode.NoContent,
-            (await client.PostAsJsonAsync("/web/account/confirm-email", new { userId, token })).StatusCode);
+            (await client.PostAsJsonAsync("/web/account/confirm-email", new { token })).StatusCode);
         return (userName, email);
     }
 
@@ -238,15 +275,15 @@ public partial class AccountFlowTests(FrostAppFactory factory) : IClassFixture<F
         return client.SendAsync(request);
     }
 
-    /// <summary>確認のメールに載ったリンクから、userId と token を取り出す。</summary>
-    private (string UserId, string Token) ConfirmationLink(string email)
+    /// <summary>確認のメールに載ったリンクから、トークンを取り出す。</summary>
+    private string ConfirmationToken(string email)
     {
         var mail = factory.Emails.LatestTo(email) ?? throw new Xunit.Sdk.XunitException($"{email} に確認のメールが送られていない");
         var link = ConfirmLinkPattern().Match(mail.Body);
         Assert.True(link.Success, "確認のメールに、確認のリンクがない");
 
         var query = QueryHelpers.ParseQuery(new Uri(link.Value).Query);
-        return (query["userId"].ToString(), query["token"].ToString());
+        return query["token"].ToString();
     }
 
     private static async Task AssertProblem(HttpResponseMessage response, HttpStatusCode status, string code)

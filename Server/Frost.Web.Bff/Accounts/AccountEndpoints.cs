@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 namespace Frost.Web.Bff.Accounts;
 
 public record RegisterRequest(string? UserName, string? Email, string? Password);
-public record ConfirmEmailRequest(Guid UserId, string? Token);
+public record ConfirmEmailRequest(string? Token);
 public record ResendConfirmationRequest(string? Email);
 public record LoginRequest(string? UserNameOrEmail, string? Password, bool RememberMe);
 public record MeResponse(Guid Id, string UserName, string? DisplayName, string? Bio);
@@ -44,7 +44,7 @@ public static class AccountEndpoints
     private static async Task<Results<NoContent, ProblemHttpResult>> ConfirmEmail(
         ConfirmEmailRequest req, AccountService accounts, CancellationToken ct)
     {
-        return await accounts.ConfirmEmailAsync(req.UserId, req.Token, ct)
+        return await accounts.ConfirmEmailAsync(req.Token, ct)
             ? TypedResults.NoContent()
             : Problem(StatusCodes.Status400BadRequest, "invalid_token", "リンクが正しくないか、期限が切れています。");
     }
