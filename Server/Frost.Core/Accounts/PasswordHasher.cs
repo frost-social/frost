@@ -17,6 +17,7 @@ public enum PasswordCheck
 /// パスワードのハッシュ。
 /// 暗号の計算は .NET の標準の部品に任せ、ここでは保存する形と確かめ方だけを書く。
 /// 保存する形: pbkdf2-sha256$回数$ソルト$ハッシュ（ソルトとハッシュは Base64）
+/// 設計は account.md にある。
 /// </summary>
 public static class PasswordHasher
 {

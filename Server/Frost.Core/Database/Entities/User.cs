@@ -5,6 +5,7 @@ namespace Frost.Core.Database.Entities;
 
 /// <summary>
 /// アカウント（users テーブル）。インデックスは Database/Indexes.cs にある。
+/// 設計は account.md にある。
 /// </summary>
 public class User
 {

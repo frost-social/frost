@@ -2,7 +2,7 @@ using Frost.Core.Accounts;
 
 namespace Frost.Core.Tests.Accounts;
 
-/// <summary>入力の確かめ（AccountRules）を確かめる。</summary>
+/// <summary>入力の確かめ（AccountRules）を確かめる。設計は account.md にある。</summary>
 public class AccountRulesTests
 {
     [Fact]

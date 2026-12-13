@@ -8,6 +8,7 @@ public record AccountError(string Field, string Code, string Message);
 
 /// <summary>
 /// アカウントの決まり。長さはすべてコードポイントで数える。
+/// 設計は account.md にある。
 /// </summary>
 public static class AccountRules
 {

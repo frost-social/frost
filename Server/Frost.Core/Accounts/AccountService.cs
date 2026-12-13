@@ -29,6 +29,7 @@ public enum CredentialCheck
 
 /// <summary>
 /// アカウントの登録、メールアドレスの確認、ログインできるかの確かめ。
+/// 設計は account.md、email-confirmation.md、login.md にある。
 /// </summary>
 public class AccountService(
     FrostDbContext db,

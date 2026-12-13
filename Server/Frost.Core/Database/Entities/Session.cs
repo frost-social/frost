@@ -3,6 +3,7 @@ namespace Frost.Core.Database.Entities;
 /// <summary>
 /// ログイン状態（sessions テーブル）。ログインするたびに 1 行できる。
 /// トークンそのものは保存せず、SHA-256 のハッシュだけを保存する（SecretToken）。
+/// 設計は login.md にある。
 /// </summary>
 public class Session
 {

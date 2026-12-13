@@ -4,6 +4,7 @@ namespace Frost.Web.Bff.Accounts;
 
 /// <summary>
 /// セッションのトークンを web に渡す Cookie。
+/// 設計は login.md にある。
 /// </summary>
 public static class SessionCookie
 {

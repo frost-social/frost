@@ -7,6 +7,7 @@ namespace Frost.Core.Accounts;
 /// <summary>
 /// ログイン状態（セッション）を作る、確かめる、消す。
 /// トークンを要求のどこから読むか（Cookie など）は、入口の側で決める。
+/// 設計は login.md にある。
 /// </summary>
 public class SessionService(FrostDbContext db, TimeProvider time)
 {

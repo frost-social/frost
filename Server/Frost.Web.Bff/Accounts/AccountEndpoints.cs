@@ -12,6 +12,7 @@ public record MeResponse(Guid Id, string UserName, string? DisplayName, string? 
 
 /// <summary>
 /// アカウントの入口。処理の中身は Frost.Core の AccountService にある。
+/// 設計は account.md にある。
 /// </summary>
 public static class AccountEndpoints
 {

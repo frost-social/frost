@@ -16,6 +16,7 @@ namespace Frost.Web.Bff.Tests.Accounts;
 /// <summary>
 /// アカウントの API を、登録からログアウトまで、HTTP で呼んで確かめる。
 /// テストどうしがぶつからないよう、テストごとに別のユーザーを作る。
+/// 設計は account.md、email-confirmation.md、login.md にある。
 /// </summary>
 public partial class AccountFlowTests(FrostAppFactory factory) : IClassFixture<FrostAppFactory>
 {

@@ -3,6 +3,7 @@ namespace Frost.Core.Database.Entities;
 /// <summary>
 /// メールアドレスの確認のトークン（email_confirmations テーブル）。
 /// トークンそのものは保存せず、SHA-256 のハッシュだけを保存する（SecretToken）。
+/// 設計は email-confirmation.md にある。
 /// </summary>
 public class EmailConfirmation
 {
