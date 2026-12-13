@@ -51,5 +51,8 @@ public class FrostAppFactory : WebApplicationFactory<Program>, IAsyncLifetime
         }
     }
 
-    Task IAsyncLifetime.DisposeAsync() => Task.CompletedTask;
+    Task IAsyncLifetime.DisposeAsync()
+    {
+        return Task.CompletedTask;
+    }
 }

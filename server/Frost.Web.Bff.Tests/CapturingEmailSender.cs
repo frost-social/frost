@@ -17,5 +17,8 @@ public class CapturingEmailSender : IEmailSender
     }
 
     /// <summary>あるアドレスに送った、いちばん新しいメール。</summary>
-    public SentEmail? LatestTo(string to) => sent.LastOrDefault(m => m.To == to);
+    public SentEmail? LatestTo(string to)
+    {
+        return sent.LastOrDefault(m => m.To == to);
+    }
 }

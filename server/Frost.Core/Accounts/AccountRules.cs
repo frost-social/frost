@@ -24,7 +24,10 @@ public static class AccountRules
     public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(5);
 
     /// <summary>大文字と小文字を区別しないため、小文字にそろえる。</summary>
-    public static string Normalize(string value) => value.ToLowerInvariant();
+    public static string Normalize(string value)
+    {
+        return value.ToLowerInvariant();
+    }
 
     /// <summary>ユーザー名、メールアドレス、パスワードの形を確かめ、誤りをすべて返す。重複は確かめない。</summary>
     public static List<AccountError> Validate(string? userName, string? email, string? password)
@@ -33,7 +36,7 @@ public static class AccountRules
 
         if (string.IsNullOrWhiteSpace(userName))
             errors.Add(new("userName", "required", "ユーザー名を入れてください。"));
-        else if (TextLength.Count(userName) is < UserNameMinLength or > UserNameMaxLength)
+        else if (TextUtility.CountCodePoints(userName) is < UserNameMinLength or > UserNameMaxLength)
             errors.Add(new("userName", "invalid_length",
                 $"ユーザー名は {UserNameMinLength}〜{UserNameMaxLength} 文字にしてください。"));
         else if (!userName.All(IsUserNameChar))
@@ -41,23 +44,28 @@ public static class AccountRules
 
         if (string.IsNullOrWhiteSpace(email))
             errors.Add(new("email", "required", "メールアドレスを入れてください。"));
-        else if (TextLength.Count(email) > EmailMaxLength)
+        else if (TextUtility.CountCodePoints(email) > EmailMaxLength)
             errors.Add(new("email", "invalid_length", $"メールアドレスは {EmailMaxLength} 文字までにしてください。"));
         else if (!IsEmail(email))
             errors.Add(new("email", "invalid_format", "メールアドレスの形が正しくありません。"));
 
         if (string.IsNullOrEmpty(password))
             errors.Add(new("password", "required", "パスワードを入れてください。"));
-        else if (TextLength.Count(password) is < PasswordMinLength or > PasswordMaxLength)
+        else if (TextUtility.CountCodePoints(password) is < PasswordMinLength or > PasswordMaxLength)
             errors.Add(new("password", "invalid_length",
                 $"パスワードは {PasswordMinLength}〜{PasswordMaxLength} 文字にしてください。"));
 
         return errors;
     }
 
-    private static bool IsUserNameChar(char c) => char.IsAsciiLetterOrDigit(c) || c == '_';
+    private static bool IsUserNameChar(char c)
+    {
+        return char.IsAsciiLetterOrDigit(c) || c == '_';
+    }
 
     /// <summary>名前付きの形（"名前 &lt;a@example.com&gt;"）などは受け付けず、アドレスだけを受け付ける。</summary>
-    private static bool IsEmail(string email) =>
-        MailAddress.TryCreate(email, out var address) && address.Address == email && !email.Any(char.IsWhiteSpace);
+    private static bool IsEmail(string email)
+    {
+        return MailAddress.TryCreate(email, out var address) && address.Address == email && !email.Any(char.IsWhiteSpace);
+    }
 }

@@ -19,9 +19,12 @@ public class FrostDbContext(DbContextOptions<FrostDbContext> options) : DbContex
     /// <summary>
     /// 接続の設定。アプリとテスト（schema.sql の書き出し）で同じ設定を使うため、ここにまとめる。
     /// </summary>
-    public static void Configure(DbContextOptionsBuilder options, string connectionString) => options
-        .UseNpgsql(connectionString)
-        .UseSnakeCaseNamingConvention();
+    public static void Configure(DbContextOptionsBuilder options, string connectionString)
+    {
+        options
+            .UseNpgsql(connectionString)
+            .UseSnakeCaseNamingConvention();
+    }
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

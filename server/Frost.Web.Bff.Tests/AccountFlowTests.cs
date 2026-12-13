@@ -204,14 +204,20 @@ public partial class AccountFlowTests(FrostAppFactory factory) : IClassFixture<F
         return ($"t_{id}", $"t_{id}@example.com");
     }
 
-    private static Task<HttpResponseMessage> Register(HttpClient client, string userName, string email) =>
-        client.PostAsJsonAsync("/web/account/register", new { userName, email, password = Password });
+    private static Task<HttpResponseMessage> Register(HttpClient client, string userName, string email)
+    {
+        return client.PostAsJsonAsync("/web/account/register", new { userName, email, password = Password });
+    }
 
-    private static Task<HttpResponseMessage> Login(HttpClient client, string userNameOrEmail) =>
-        LoginWith(client, userNameOrEmail, Password);
+    private static Task<HttpResponseMessage> Login(HttpClient client, string userNameOrEmail)
+    {
+        return LoginWith(client, userNameOrEmail, Password);
+    }
 
-    private static Task<HttpResponseMessage> LoginWith(HttpClient client, string userNameOrEmail, string password) =>
-        client.PostAsJsonAsync("/web/account/login", new { userNameOrEmail, password, rememberMe = false });
+    private static Task<HttpResponseMessage> LoginWith(HttpClient client, string userNameOrEmail, string password)
+    {
+        return client.PostAsJsonAsync("/web/account/login", new { userNameOrEmail, password, rememberMe = false });
+    }
 
     /// <summary>登録して、メールアドレスの確認まで済ませる。</summary>
     private async Task<(string UserName, string Email)> RegisterConfirmed(HttpClient client)

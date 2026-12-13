@@ -97,9 +97,11 @@ public static class AccountEndpoints
     }
 
     /// <summary>画面が誤りの種類で表示を変えられるよう、code を付けて返す。</summary>
-    private static ProblemHttpResult Problem(int status, string code, string title) =>
-        TypedResults.Problem(
+    private static ProblemHttpResult Problem(int status, string code, string title)
+    {
+        return TypedResults.Problem(
             statusCode: status,
             title: title,
             extensions: new Dictionary<string, object?> { ["code"] = code });
+    }
 }

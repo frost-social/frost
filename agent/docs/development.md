@@ -147,7 +147,8 @@ dotnet test
 | `Frost.Core/Data/` | `FrostDbContext`、インデックス（`Indexes.cs`）、外部キーの削除の動き（`ForeignKeys.cs`）、マイグレーション |
 | `Frost.Core/Accounts/` | アカウントの決まりと処理（登録、確認、ログインの確かめ）、セッション、パスワードのハッシュ（`PasswordHasher.cs`）、トークン（`SecretToken.cs`） |
 | `Frost.Core/Mail/` | メールの送信 |
-| `Frost.Core/Text/` | 文字列の長さの数え方（コードポイント） |
+| `Frost.Core/Text/` | 文字列を扱う共通の処理（`TextUtility.cs`）。長さをコードポイントで数えるなど |
+| `Frost.Core/FrostOptions.cs` | Frost 独自の設定（`Frost:WebBaseUrl` など） |
 | `Frost.Core/ServiceCollectionExtensions.cs` | Core の部品の登録（`AddFrostCore`） |
 | `Frost.Web.Bff/Program.cs` | 起動と、ログイン状態の確かめ方などの入口の設定 |
 | `Frost.Web.Bff/Accounts/` | アカウントの API、Cookie からログイン状態を確かめる部品（`SessionAuthentication.cs`） |

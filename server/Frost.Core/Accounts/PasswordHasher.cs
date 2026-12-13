@@ -28,7 +28,10 @@ public static class PasswordHasher
     /// <summary>ユーザーがいないときに、同じ時間をかけるために確かめる値。</summary>
     private static readonly Lazy<string> DummyHash = new(() => Hash(Convert.ToBase64String(RandomNumberGenerator.GetBytes(16))));
 
-    public static string Hash(string password) => Hash(password, Iterations);
+    public static string Hash(string password)
+    {
+        return Hash(password, Iterations);
+    }
 
     /// <summary>回数を指定してハッシュにする。回数を変えたときの確かめ（テスト）のためにある。</summary>
     public static string Hash(string password, int iterations)
@@ -68,8 +71,13 @@ public static class PasswordHasher
     }
 
     /// <summary>ユーザーがいないときに呼ぶ。結果は捨て、ユーザーがいるときと同じ時間だけかける。</summary>
-    public static void VerifyDummy(string password) => Verify(password, DummyHash.Value);
+    public static void VerifyDummy(string password)
+    {
+        Verify(password, DummyHash.Value);
+    }
 
-    private static byte[] Derive(string password, byte[] salt, int iterations, int size) =>
-        Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(password), salt, iterations, HashAlgorithmName.SHA256, size);
+    private static byte[] Derive(string password, byte[] salt, int iterations, int size)
+    {
+        return Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(password), salt, iterations, HashAlgorithmName.SHA256, size);
+    }
 }

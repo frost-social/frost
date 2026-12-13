@@ -8,14 +8,6 @@ using Npgsql;
 
 namespace Frost.Core.Accounts;
 
-public class FrostOptions
-{
-    public const string Section = "Frost";
-
-    /// <summary>web の画面の URL。メールに載せるリンクに使う。例: "http://localhost:5173"</summary>
-    public string WebBaseUrl { get; set; } = "";
-}
-
 public record AccountResult(IReadOnlyList<AccountError> Errors)
 {
     public bool Succeeded => Errors.Count == 0;
@@ -146,7 +138,7 @@ public class AccountService(
     {
         // とても長いパスワードでハッシュの計算に時間をかけさせないよう、計算の前に長さを確かめる
         if (string.IsNullOrWhiteSpace(userNameOrEmail) || string.IsNullOrEmpty(password)
-            || TextLength.Count(password) > AccountRules.PasswordMaxLength)
+            || TextUtility.CountCodePoints(password) > AccountRules.PasswordMaxLength)
             return (CredentialCheck.Failed, null);
 
         // ユーザー名に @ は使えないので、@ を含めばメールアドレスとして探す
@@ -181,8 +173,10 @@ public class AccountService(
         return (CredentialCheck.Succeeded, user);
     }
 
-    public async Task<User?> FindUserAsync(Guid id, CancellationToken ct = default) =>
-        await db.Users.FindAsync([id], ct);
+    public async Task<User?> FindUserAsync(Guid id, CancellationToken ct = default)
+    {
+        return await db.Users.FindAsync([id], ct);
+    }
 
     /// <summary>
     /// ログインの失敗を数え、決まりの回数に届いたらロックする。ロックしたら true。

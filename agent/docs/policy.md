@@ -51,7 +51,7 @@ tools/             開発を助けるスクリプト
 ## 文字列の長さの数え方
 
 - 文字列の長さは、すべてコードポイントで数える。サーバーでも画面でも同じ。
-- サーバー（C#）では `Frost.Core.Text.TextLength.Count` を使う。`string.Length` は UTF-16 の単位で数え、絵文字などを 2 と数えるので、長さの確かめには使わない。
+- サーバー（C#）では `Frost.Core.Text.TextUtility.CountCodePoints` を使う。`string.Length` は UTF-16 の単位で数え、絵文字などを 2 と数えるので、長さの確かめには使わない。
 - 画面（TypeScript）では `[...text].length` で数える。`text.length` と、HTML の入力欄の `maxlength` は UTF-16 の単位で数えるので、そのままでは使わない。
 - PostgreSQL の `varchar(n)` もコードポイントで数えるので、同じ上限で揃えれば、確かめを通った値がデータベースで溢れることはない。
 - 組み合わせでできた絵文字（家族の絵文字など）は、見た目は 1 文字でも、いくつかの文字として数える。
