@@ -20,9 +20,6 @@ public class SessionAuthenticationHandler(
 {
     public const string SchemeName = "FrostSession";
 
-    /// <summary>セッションの id を入れる claim の名前。</summary>
-    public const string SessionIdClaim = "sid";
-
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var token = Request.Cookies[SessionCookie.Name];
@@ -34,10 +31,7 @@ public class SessionAuthenticationHandler(
             return AuthenticateResult.NoResult();
 
         var identity = new ClaimsIdentity(
-            [
-                new Claim(ClaimTypes.NameIdentifier, session.UserId.ToString()),
-                new Claim(SessionIdClaim, session.Id.ToString()),
-            ],
+            [new Claim(ClaimTypes.NameIdentifier, session.UserId.ToString())],
             SchemeName);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));
     }
