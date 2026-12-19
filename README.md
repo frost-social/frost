@@ -1,28 +1,73 @@
 <br />
 <p align="center">
-<img alt="Frost" width="256" src="https://raw.githubusercontent.com/frost-social/frost/46c9d413c17ae8eb70fb91553fff6e1876fd75f5/assets/frost-logo-text-512.png" />
+<img alt="Frost" width="256" src="assets/frost-logo-text-512.png" />
 </p>
 <p align="center">
 A software of social media.
 </p>
 
-> [!IMPORTANT]
-> Development of this project has been suspended indefinitely.
+## 開発
 
-## Development Community
-### Discord (Archived)
-Everyone is welcome to join! We also hold Frost development meetings here, where you can see the development status.\
-(!) This discord server is currently not in use.\
-https://discord.gg/9EkhqcTcHj
+### 要るもの
 
-## Documents
-[Contribution Guides](./docs/)
+- .NET SDK 10
+- Node.js 24 以上
+- Docker（PostgreSQL と Mailpit を動かす）
 
-## Contributors
-- @ikasoba - [Details](https://github.com/frost-social/frost/commits/develop/?author=ikasoba)
-- @marihachi - [Details](https://github.com/frost-social/frost/commits/develop/?author=marihachi)
-- @Simirall - [Details](https://github.com/frost-social/frost/commits/develop/?author=Simirall)
-- @ThinaticSystem - [Details](https://github.com/frost-social/frost/commits/develop/?author=ThinaticSystem)
+### 最初の準備
+
+リポジトリのルートで、次を行う。
+
+```
+dotnet tool restore
+powershell -ExecutionPolicy Bypass -File tools\New-DevEnv.ps1
+cd web
+npm install
+```
+
+`New-DevEnv.ps1` は、`.env.example` から `.env` を作り、開発用のデータベースのパスワードにランダムな値を入れる。`.env` はコミットしない。
+
+### 起動
+
+1. PostgreSQL と Mailpit を起動する（リポジトリのルートで）。
+
+   ```
+   docker compose up -d
+   ```
+
+2. データベースのテーブルを作る、または最新にする。
+
+   ```
+   cd Server
+   dotnet ef database update --project Frost.Core --startup-project Frost.Web.Bff -- --environment Development
+   ```
+
+3. サーバーを起動する（http://localhost:5070）。
+
+   ```
+   cd Server
+   dotnet run --project Frost.Web.Bff
+   ```
+
+4. 画面を起動する（http://localhost:5173）。
+
+   ```
+   cd web
+   npm run dev
+   ```
+
+送ったメールは、Mailpit（http://localhost:8025）で見られる。
+
+### テスト
+
+PostgreSQL を起動しておく。テスト専用のデータベース（`frost_test_core`、`frost_test_bff` など）を使うので、開発用のデータは変わらない。
+
+```
+cd Server
+dotnet test
+```
+
+テーブルの定義を変えたら、環境変数 `FROST_UPDATE_SCHEMA=1` を付けてテストを動かし、`Server/Frost.Core/Database/schema.sql` を書き直す。
 
 ## License
 MIT
