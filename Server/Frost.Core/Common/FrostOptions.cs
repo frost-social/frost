@@ -7,4 +7,10 @@ public class FrostOptions
 
     /// <summary>web の画面の URL。メールに載せるリンクに使う。例: "http://localhost:5173"</summary>
     public string WebBaseUrl { get; set; } = "";
+
+    /// <summary>
+    /// トランザクションの途中で待つ時間に、上限を付けないか。開発中だけ true にする。
+    /// デバッガーで止めているあいだに、データベースの接続が切れないようにするため。
+    /// </summary>
+    public bool DisableIdleInTransactionTimeout { get; set; }
 }

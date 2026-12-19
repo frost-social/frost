@@ -19,7 +19,9 @@ public static class ServiceCollectionExtensions
             ?? throw new InvalidOperationException(
                 "接続文字列 ConnectionStrings:Frost がありません。README.md を見てください。");
 
-        services.AddDbContext<FrostDbContext>(o => FrostDbContext.Configure(o, connectionString));
+        var frost = configuration.GetSection(FrostOptions.Section).Get<FrostOptions>() ?? new FrostOptions();
+        services.AddDbContext<FrostDbContext>(o =>
+            FrostDbContext.Configure(o, connectionString, idleInTransactionTimeout: !frost.DisableIdleInTransactionTimeout));
 
         services.Configure<FrostOptions>(configuration.GetSection(FrostOptions.Section));
         services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.Section));
@@ -27,8 +29,11 @@ public static class ServiceCollectionExtensions
 
         // 今の時刻。テストで差し替えられるよう、DateTimeOffset.UtcNow を直接は使わない
         services.TryAddSingleton(TimeProvider.System);
+        // 入口から呼ぶサービスと、サービスから呼ぶロジック
         services.AddScoped<AccountService>();
         services.AddScoped<SessionService>();
+        services.AddScoped<AccountLogic>();
+        services.AddScoped<SessionLogic>();
 
         return services;
     }

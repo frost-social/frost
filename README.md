@@ -60,7 +60,7 @@ npm install
 
 ### テスト
 
-PostgreSQL を起動しておく。テスト専用のデータベース `frost_test` を使うので、開発用のデータは変わらない。
+PostgreSQL を起動しておく。テスト専用のデータベース（`frost_test_core`、`frost_test_bff` など）を使うので、開発用のデータは変わらない。
 
 ```
 cd Server

@@ -1,5 +1,6 @@
 using Frost.Core.Database.Entities;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Frost.Core.Database;
 
@@ -14,14 +15,32 @@ public class FrostDbContext(DbContextOptions<FrostDbContext> options) : DbContex
     public DbSet<User> Users => Set<User>();
     public DbSet<EmailConfirmation> EmailConfirmations => Set<EmailConfirmation>();
     public DbSet<Session> Sessions => Set<Session>();
+    public DbSet<LoginLockout> LoginLockouts => Set<LoginLockout>();
+
+    /// <summary>ロックが外れるのを待つ時間の上限。過ぎたら、待っている側の命令がエラーになる。</summary>
+    public static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// 接続の設定。アプリとテスト（schema.sql の書き出し）で同じ設定を使うため、ここにまとめる。
+    /// トランザクションの途中で、次の命令が来ないまま待つ時間の上限。過ぎたら、PostgreSQL が接続を切る。
+    /// ロックをつかんだまま黙った処理を先に打ち切り、待っている側の更新を通すため、LockTimeout より短くする。
     /// </summary>
-    public static void Configure(DbContextOptionsBuilder options, string connectionString)
+    public static readonly TimeSpan IdleInTransactionTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// 接続の設定。アプリとテストで同じ設定を使うため、ここにまとめる。
+    /// idleInTransactionTimeout を false にするのは、開発中だけ。デバッガーで止めているあいだに、接続が切れないようにするため。
+    /// </summary>
+    public static void Configure(DbContextOptionsBuilder options, string connectionString, bool idleInTransactionTimeout = true)
     {
+        // 待つ時間の上限は、接続を始めるときに PostgreSQL へ渡す（-c 設定名=値）
+        var cs = new NpgsqlConnectionStringBuilder(connectionString);
+        var settings = $"-c lock_timeout={LockTimeout.TotalMilliseconds}";
+        if (idleInTransactionTimeout)
+            settings += $" -c idle_in_transaction_session_timeout={IdleInTransactionTimeout.TotalMilliseconds}";
+        cs.Options = string.IsNullOrEmpty(cs.Options) ? settings : $"{cs.Options} {settings}";
+
         options
-            .UseNpgsql(connectionString)
+            .UseNpgsql(cs.ConnectionString)
             .UseSnakeCaseNamingConvention();
     }
 
@@ -30,5 +49,6 @@ public class FrostDbContext(DbContextOptions<FrostDbContext> options) : DbContex
         builder.ApplyConfigurationsFromAssembly(typeof(FrostDbContext).Assembly);
         Indexes.Configure(builder);
         ForeignKeys.Configure(builder);
+        RowVersions.Configure(builder);
     }
 }

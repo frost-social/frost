@@ -6,13 +6,13 @@ namespace Frost.Core.Tests.Accounts;
 public class AccountRulesTests
 {
     [Fact]
-    public void 正しい入力なら誤りはない()
+    public void 正しい入力ならエラーはない()
     {
         Assert.Empty(AccountRules.Validate("frost_user", "user@example.com", "correct horse battery"));
     }
 
     [Fact]
-    public void すべての入力欄の誤りを一度に返す()
+    public void すべての入力欄のエラーを一度に返す()
     {
         var errors = AccountRules.Validate("ab", "not-an-email", "short");
 
@@ -27,10 +27,21 @@ public class AccountRulesTests
     [InlineData("", "required")]
     [InlineData("admin", "reserved")]
     [InlineData("Frost_Official", "reserved")]
-    public void ユーザー名の誤り(string userName, string code)
+    public void ユーザー名のエラー(string userName, string code)
     {
         var error = Assert.Single(AccountRules.Validate(userName, "user@example.com", "correct horse battery"));
         Assert.Equal(("userName", code), (error.Field, error.Code));
+    }
+
+    [Fact]
+    public void 長さのエラーには_上限と下限を値として付ける()
+    {
+        var errors = AccountRules.Validate("abc", new string('a', 250) + "@x.jp", "short");
+
+        Assert.Equal(new Dictionary<string, object> { ["min"] = 4, ["max"] = 20 }, errors[0].Details);
+        Assert.Equal(new Dictionary<string, object> { ["max"] = 254 }, errors[1].Details);
+        Assert.Equal(new Dictionary<string, object> { ["min"] = 10, ["max"] = 1024 }, errors[2].Details);
+        Assert.Equal("User name must be 4 to 20 characters.", errors[0].Message);
     }
 
     [Fact]
@@ -43,7 +54,7 @@ public class AccountRulesTests
     [InlineData("user")]
     [InlineData("Frost <user@example.com>")]
     [InlineData("user @example.com")]
-    public void メールアドレスの形の誤り(string email)
+    public void メールアドレスの形のエラー(string email)
     {
         var error = Assert.Single(AccountRules.Validate("frost_user", email, "correct horse battery"));
         Assert.Equal(("email", "invalid_format"), (error.Field, error.Code));

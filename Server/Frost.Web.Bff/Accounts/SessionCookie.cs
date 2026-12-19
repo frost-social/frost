@@ -12,7 +12,7 @@ public static class SessionCookie
 
     public static void Append(HttpContext context, string token, bool persistent)
     {
-        context.Response.Cookies.Append(Name, token, Options(context, persistent ? SessionService.Lifetime : null));
+        context.Response.Cookies.Append(Name, token, Options(context, persistent ? SessionLogic.Lifetime : null));
     }
 
     public static void Delete(HttpContext context)

@@ -19,6 +19,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- テストのデータベースの設定を .env から読む部品（AddIniFile）と、URL を読む部品（QueryHelpers）を使うため -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Frost.Core\Frost.Core.csproj" />
   </ItemGroup>
 

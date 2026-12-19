@@ -10,8 +10,6 @@ CREATE TABLE users (
     normalized_email character varying(254) NOT NULL,
     email_confirmed boolean NOT NULL,
     password_hash character varying(200) NOT NULL,
-    failed_login_count integer NOT NULL,
-    lockout_end timestamp with time zone,
     display_name character varying(32),
     bio character varying(500),
     created_at timestamp with time zone NOT NULL,
@@ -27,6 +25,15 @@ CREATE TABLE email_confirmations (
     expires_at timestamp with time zone NOT NULL,
     CONSTRAINT pk_email_confirmations PRIMARY KEY (id),
     CONSTRAINT fk_email_confirmations_users_user_id FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT
+);
+
+
+CREATE TABLE login_lockouts (
+    user_id uuid NOT NULL,
+    failed_count integer NOT NULL,
+    lockout_end timestamp with time zone,
+    CONSTRAINT pk_login_lockouts PRIMARY KEY (user_id),
+    CONSTRAINT fk_login_lockouts_users_user_id FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT
 );
 
 

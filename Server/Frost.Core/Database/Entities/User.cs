@@ -37,12 +37,6 @@ public class User
     [MaxLength(200)]
     public required string PasswordHash { get; set; }
 
-    /// <summary>ログインに続けて失敗した回数。ロックしたときと、ログインに成功したときに 0 に戻す。</summary>
-    public int FailedLoginCount { get; set; }
-
-    /// <summary>ロックが解ける時刻。ロックしていなければ null。</summary>
-    public DateTimeOffset? LockoutEnd { get; set; }
-
     /// <summary>表示名。未設定のときはユーザー名を表示する。</summary>
     [MaxLength(DisplayNameMaxLength)]
     public string? DisplayName { get; set; }

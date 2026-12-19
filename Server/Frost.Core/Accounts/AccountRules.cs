@@ -3,9 +3,6 @@ using Frost.Core.Common;
 
 namespace Frost.Core.Accounts;
 
-/// <summary>入力の誤り。Field は入力欄の名前（userName、email、password）。</summary>
-public record AccountError(string Field, string Code, string Message);
-
 /// <summary>
 /// アカウントの決まり。長さはすべてコードポイントで数える。
 /// 設計は account.md にある。
@@ -44,35 +41,44 @@ public static class AccountRules
         return value.ToLowerInvariant();
     }
 
-    /// <summary>ユーザー名、メールアドレス、パスワードの形を確かめ、誤りをすべて返す。重複は確かめない。</summary>
-    public static List<AccountError> Validate(string? userName, string? email, string? password)
+    /// <summary>
+    /// ユーザー名、メールアドレス、パスワードの形を確かめ、エラーをすべて返す。重複は確かめない。
+    /// Field は入力欄の名前（userName、email、password）。長さのエラーには、上限と下限を Details に付ける。
+    /// </summary>
+    public static List<ServiceError> Validate(string? userName, string? email, string? password)
     {
-        var errors = new List<AccountError>();
+        var errors = new List<ServiceError>();
 
         if (string.IsNullOrWhiteSpace(userName))
-            errors.Add(new("userName", "required", "ユーザー名を入れてください。"));
+            errors.Add(new("required", "User name is required.", "userName"));
         else if (TextUtility.CountCodePoints(userName) is < UserNameMinLength or > UserNameMaxLength)
-            errors.Add(new("userName", "invalid_length",
-                $"ユーザー名は {UserNameMinLength}〜{UserNameMaxLength} 文字にしてください。"));
+            errors.Add(new("invalid_length", $"User name must be {UserNameMinLength} to {UserNameMaxLength} characters.",
+                "userName", Range(UserNameMinLength, UserNameMaxLength)));
         else if (!userName.All(IsUserNameChar))
-            errors.Add(new("userName", "invalid_characters", "ユーザー名に使えるのは、英数字と _ だけです。"));
+            errors.Add(new("invalid_characters", "User name can contain only letters, digits, and underscores.", "userName"));
         else if (ReservedUserNames.Contains(Normalize(userName)))
-            errors.Add(new("userName", "reserved", "このユーザー名は使えません。"));
+            errors.Add(new("reserved", "This user name is not available.", "userName"));
 
         if (string.IsNullOrWhiteSpace(email))
-            errors.Add(new("email", "required", "メールアドレスを入れてください。"));
+            errors.Add(new("required", "Email address is required.", "email"));
         else if (TextUtility.CountCodePoints(email) > EmailMaxLength)
-            errors.Add(new("email", "invalid_length", $"メールアドレスは {EmailMaxLength} 文字までにしてください。"));
+            errors.Add(new("invalid_length", $"Email address must be at most {EmailMaxLength} characters.",
+                "email", new Dictionary<string, object> { ["max"] = EmailMaxLength }));
         else if (!IsEmail(email))
-            errors.Add(new("email", "invalid_format", "メールアドレスの形が正しくありません。"));
+            errors.Add(new("invalid_format", "Email address is not valid.", "email"));
 
         if (string.IsNullOrEmpty(password))
-            errors.Add(new("password", "required", "パスワードを入れてください。"));
+            errors.Add(new("required", "Password is required.", "password"));
         else if (TextUtility.CountCodePoints(password) is < PasswordMinLength or > PasswordMaxLength)
-            errors.Add(new("password", "invalid_length",
-                $"パスワードは {PasswordMinLength}〜{PasswordMaxLength} 文字にしてください。"));
+            errors.Add(new("invalid_length", $"Password must be {PasswordMinLength} to {PasswordMaxLength} characters.",
+                "password", Range(PasswordMinLength, PasswordMaxLength)));
 
         return errors;
+    }
+
+    private static Dictionary<string, object> Range(int min, int max)
+    {
+        return new Dictionary<string, object> { ["min"] = min, ["max"] = max };
     }
 
     private static bool IsUserNameChar(char c)

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Frost.Core.Accounts;
+using Frost.Web.Bff.Common;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Frost.Web.Bff.Accounts;
@@ -12,6 +13,7 @@ public record MeResponse(Guid Id, string UserName, string? DisplayName, string? 
 
 /// <summary>
 /// アカウントの入口。処理の中身は Frost.Core の AccountService にある。
+/// エラーは ErrorResponse で、Problem Details の errors の一覧にして返す。
 /// 設計は account.md にある。
 /// </summary>
 public static class AccountEndpoints
@@ -28,55 +30,36 @@ public static class AccountEndpoints
         group.MapGet("/me", Me).RequireAuthorization();
     }
 
-    private static async Task<Results<NoContent, ValidationProblem>> Register(
+    private static async Task<Results<NoContent, ProblemHttpResult>> Register(
         RegisterRequest req, AccountService accounts, CancellationToken ct)
     {
         var result = await accounts.RegisterAsync(req.UserName, req.Email, req.Password, ct);
-        if (result.Succeeded)
-            return TypedResults.NoContent();
-
-        var errors = result.Errors
-            .GroupBy(e => e.Field)
-            .ToDictionary(g => g.Key, g => g.Select(e => e.Message).ToArray());
-        return TypedResults.ValidationProblem(errors, title: "入力の内容を確かめてください。");
+        return result.Succeeded ? TypedResults.NoContent() : ErrorResponse.From(result);
     }
 
     private static async Task<Results<NoContent, ProblemHttpResult>> ConfirmEmail(
         ConfirmEmailRequest req, AccountService accounts, CancellationToken ct)
     {
-        return await accounts.ConfirmEmailAsync(req.Token, ct)
-            ? TypedResults.NoContent()
-            : Problem(StatusCodes.Status400BadRequest, "invalid_token", "リンクが正しくないか、期限が切れています。");
+        var result = await accounts.ConfirmEmailAsync(req.Token, ct);
+        return result.Succeeded ? TypedResults.NoContent() : ErrorResponse.From(result);
     }
 
-    private static async Task<NoContent> ResendConfirmation(
+    private static async Task<Results<NoContent, ProblemHttpResult>> ResendConfirmation(
         ResendConfirmationRequest req, AccountService accounts, CancellationToken ct)
     {
-        // アカウントがあるかどうかを明かさないため、いつも成功を返す
-        await accounts.ResendConfirmationAsync(req.Email, ct);
-        return TypedResults.NoContent();
+        var result = await accounts.ResendConfirmationAsync(req.Email, ct);
+        return result.Succeeded ? TypedResults.NoContent() : ErrorResponse.From(result);
     }
 
     private static async Task<Results<NoContent, ProblemHttpResult>> Login(
-        LoginRequest req, AccountService accounts, SessionService sessions, HttpContext http, CancellationToken ct)
+        LoginRequest req, AccountService accounts, HttpContext http, CancellationToken ct)
     {
-        var (result, user) = await accounts.CheckCredentialsAsync(req.UserNameOrEmail, req.Password, ct);
-        switch (result)
-        {
-            case CredentialCheck.Succeeded:
-                var token = await sessions.CreateAsync(user!.Id, req.RememberMe, ct);
-                SessionCookie.Append(http, token, persistent: req.RememberMe);
-                return TypedResults.NoContent();
-            case CredentialCheck.LockedOut:
-                return Problem(StatusCodes.Status429TooManyRequests, "locked_out",
-                    "続けて失敗したため、しばらくログインできません。時間をおいてやり直してください。");
-            case CredentialCheck.EmailNotConfirmed:
-                return Problem(StatusCodes.Status403Forbidden, "email_not_confirmed",
-                    "メールアドレスの確認が済んでいません。届いたメールのリンクを開いてください。");
-            default:
-                return Problem(StatusCodes.Status401Unauthorized, "invalid_credentials",
-                    "ユーザー名、メールアドレス、またはパスワードが違います。");
-        }
+        var result = await accounts.LoginAsync(req.UserNameOrEmail, req.Password, req.RememberMe, ct);
+        if (!result.Succeeded)
+            return ErrorResponse.From(result);
+
+        SessionCookie.Append(http, result.Value, persistent: req.RememberMe);
+        return TypedResults.NoContent();
     }
 
     private static async Task<NoContent> Logout(SessionService sessions, HttpContext http, CancellationToken ct)
@@ -86,22 +69,14 @@ public static class AccountEndpoints
         return TypedResults.NoContent();
     }
 
-    private static async Task<Results<Ok<MeResponse>, UnauthorizedHttpResult>> Me(
+    private static async Task<Results<Ok<MeResponse>, ProblemHttpResult>> Me(
         ClaimsPrincipal principal, AccountService accounts, CancellationToken ct)
     {
         var id = principal.FindFirstValue(ClaimTypes.NameIdentifier);
         var user = Guid.TryParse(id, out var userId) ? await accounts.FindUserAsync(userId, ct) : null;
+        // セッションはあるが、ユーザーがもういないときも、ログインしていないものとして扱う
         if (user is null)
-            return TypedResults.Unauthorized();
+            return ErrorResponse.Create(StatusCodes.Status401Unauthorized, [ErrorHandling.Unauthenticated]);
         return TypedResults.Ok(new MeResponse(user.Id, user.UserName, user.DisplayName, user.Bio));
-    }
-
-    /// <summary>画面が誤りの種類で表示を変えられるよう、code を付けて返す。</summary>
-    private static ProblemHttpResult Problem(int status, string code, string title)
-    {
-        return TypedResults.Problem(
-            statusCode: status,
-            title: title,
-            extensions: new Dictionary<string, object?> { ["code"] = code });
     }
 }

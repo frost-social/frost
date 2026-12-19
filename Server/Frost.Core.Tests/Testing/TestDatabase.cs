@@ -1,19 +1,45 @@
+using Frost.Core.Database;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.FileProviders.Physical;
 using Npgsql;
 
-namespace Frost.Web.Bff.Tests.Testing;
+namespace Frost.Core.Tests.Testing;
 
 /// <summary>
 /// テストで使うデータベース。開発用の PostgreSQL の中に、テスト専用のデータベースを作って使う。
 /// 開発用のデータを汚さないため。接続の設定は、アプリと同じく appsettings.Development.json と .env から読む。
+/// Frost.Web.Bff.Tests でも、このファイルをそのまま使う。
 /// </summary>
 public static class TestDatabase
 {
-    public const string Name = "frost_test";
+    /// <summary>
+    /// テストのプロジェクトごとに、別のデータベースを使う。dotnet test はプロジェクトを並べて動かし、
+    /// それぞれが始めにデータベースを作り直すため。
+    /// </summary>
+    public static string ConnectionString(string database)
+    {
+        var cs = new NpgsqlConnectionStringBuilder(BaseConnectionString.Value) { Database = database };
+        return cs.ConnectionString;
+    }
 
-    public static string ConnectionString { get; } = Build();
+    /// <summary>データベースを消して、マイグレーションで作り直す。テストを始めるときに 1 回呼ぶ。</summary>
+    public static async Task RecreateAsync(FrostDbContext db)
+    {
+        try
+        {
+            await db.Database.EnsureDeletedAsync();
+            await db.Database.MigrateAsync();
+        }
+        catch (Exception e) when (e is NpgsqlException or InvalidOperationException)
+        {
+            throw new InvalidOperationException(
+                "テスト用のデータベースを用意できません。PostgreSQL を起動してください（README.md の「起動」）。", e);
+        }
+    }
+
+    private static readonly Lazy<string> BaseConnectionString = new(Build);
 
     private static string Build()
     {
@@ -31,7 +57,6 @@ public static class TestDatabase
         if (string.IsNullOrEmpty(cs.Password))
             cs.Password = configuration["POSTGRES_PASSWORD"]
                 ?? throw new InvalidOperationException(".env に POSTGRES_PASSWORD がありません。tools/New-DevEnv.ps1 で作ってください。");
-        cs.Database = Name;
         return cs.ConnectionString;
     }
 

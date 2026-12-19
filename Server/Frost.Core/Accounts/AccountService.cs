@@ -1,251 +1,116 @@
 using Frost.Core.Common;
 using Frost.Core.Database;
 using Frost.Core.Database.Entities;
-using Frost.Core.Mail;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-using Npgsql;
 
 namespace Frost.Core.Accounts;
 
-public record AccountResult(IReadOnlyList<AccountError> Errors)
-{
-    public bool Succeeded => Errors.Count == 0;
-    public static readonly AccountResult Success = new([]);
-}
-
-public enum CredentialCheck
-{
-    /// <summary>ログインしてよい。</summary>
-    Succeeded,
-    /// <summary>ユーザーがいないか、パスワードが違う。どちらかは明かさない。</summary>
-    Failed,
-    /// <summary>続けて失敗したため、しばらくログインできない。</summary>
-    LockedOut,
-    /// <summary>パスワードは正しいが、メールアドレスの確認が済んでいない。</summary>
-    EmailNotConfirmed,
-}
-
 /// <summary>
-/// アカウントの登録、メールアドレスの確認、ログインできるかの確かめ。
+/// アカウントの登録、メールアドレスの確認、ログイン。入口から呼ぶ。
+/// ここでは、検証を呼ぶ、トランザクションをはる、更新を呼ぶ、確定する、だけを行う。処理の中身は AccountLogic にある。
+/// 返しうるエラーの code は、メソッドごとに書く。
 /// 設計は account.md、email-confirmation.md、login.md にある。
 /// </summary>
-public class AccountService(
-    FrostDbContext db,
-    IEmailSender mail,
-    IOptions<FrostOptions> options,
-    TimeProvider time,
-    ILogger<AccountService> logger)
+public class AccountService(FrostDbContext db, AccountLogic accounts, SessionLogic sessions)
 {
-    /// <summary>メールの送信を打ち切るまでの時間。メールのサーバーが応えないときに、利用者を待たせ続けないため。</summary>
-    private static readonly TimeSpan EmailSendTimeout = TimeSpan.FromSeconds(10);
-
-    public async Task<AccountResult> RegisterAsync(
+    /// <summary>
+    /// アカウントを登録し、確認のメールを送る。
+    /// エラー: 入力欄ごとの required、invalid_length、invalid_characters、reserved、invalid_format、duplicate。すべてを一度に返す。
+    /// </summary>
+    public async Task<ServiceResult> RegisterAsync(
         string? userName, string? email, string? password, CancellationToken ct = default)
     {
-        userName = userName?.Trim();
-        email = email?.Trim();
+        var validated = await accounts.ValidateRegisterAsync(userName, email, password, ct);
+        if (!validated.Succeeded)
+            return validated;
 
-        // 形の誤りと重複を、入力欄ごとにすべて集めて一度に返す
-        var errors = AccountRules.Validate(userName, email, password);
-        var normalizedUserName = AccountRules.Normalize(userName ?? "");
-        var normalizedEmail = AccountRules.Normalize(email ?? "");
-
-        if (!errors.Any(e => e.Field == "userName")
-            && await db.Users.AnyAsync(u => u.NormalizedUserName == normalizedUserName, ct))
-            errors.Add(DuplicateUserName);
-        if (!errors.Any(e => e.Field == "email")
-            && await db.Users.AnyAsync(u => u.NormalizedEmail == normalizedEmail, ct))
-            errors.Add(DuplicateEmail);
-        if (errors.Count > 0)
-            return new(errors);
-
-        var now = time.GetUtcNow();
-        var user = new User
+        Registered registered;
+        await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
-            UserName = userName!,
-            NormalizedUserName = normalizedUserName,
-            Email = email!,
-            NormalizedEmail = normalizedEmail,
-            PasswordHash = PasswordHasher.Hash(password!),
-            CreatedAt = now,
-        };
-        db.Users.Add(user);
-        var token = AddConfirmation(user, now);
-
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg)
-        {
-            // 上の確かめと保存のあいだに、同じ名前で登録された
-            return new([pg.ConstraintName?.Contains("user_name") == true ? DuplicateUserName : DuplicateEmail]);
+            var result = await accounts.RegisterAsync(validated.Value, ct);
+            if (!result.Succeeded)
+                return result;
+            await tx.CommitAsync(CancellationToken.None);
+            registered = result.Value;
         }
 
-        await SendConfirmationAsync(user, token);
-        return AccountResult.Success;
+        // メールは取り消せないので、確定した後に送る
+        await accounts.SendConfirmationAsync(registered.User, registered.Token);
+        return ServiceResult.Success;
     }
 
     /// <summary>
-    /// メールアドレスを確認する。リンクが正しくないか、期限が切れていれば false。
-    /// リンクをもう一度開いても誤りにならないよう、使ったトークンは消さず、期限まで残す。
+    /// メールアドレスを確認する。
+    /// エラー: invalid_token（リンクが正しくないか、期限が切れている）。
     /// </summary>
-    public async Task<bool> ConfirmEmailAsync(string? token, CancellationToken ct = default)
+    public async Task<ServiceResult> ConfirmEmailAsync(string? token, CancellationToken ct = default)
     {
-        if (string.IsNullOrEmpty(token))
-            return false;
+        var validated = await accounts.ValidateConfirmEmailAsync(token, ct);
+        if (!validated.Succeeded)
+            return validated;
 
-        var hash = SecretToken.Hash(token);
-        var now = time.GetUtcNow();
-        var confirmation = await db.EmailConfirmations
-            .Include(c => c.User)
-            .SingleOrDefaultAsync(c => c.TokenHash == hash && c.ExpiresAt > now, ct);
-        if (confirmation is null)
-            return false;
-
-        confirmation.User.EmailConfirmed = true;
-        await db.SaveChangesAsync(ct);
-        return true;
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var confirmed = await accounts.ConfirmEmailAsync(validated.Value, ct);
+        if (!confirmed.Succeeded)
+            return confirmed;
+        await tx.CommitAsync(CancellationToken.None);
+        return ServiceResult.Success;
     }
 
     /// <summary>
-    /// 確認のメールを送り直す。前のトークンは消す。アカウントがあるかどうかを明かさないため、結果は返さない。
+    /// 確認のメールを送り直す。前のトークンは消す。
+    /// アカウントがあるかどうかを明かさないため、相手がいないときも、もう確認済みのときも、いつも成功を返す。
     /// </summary>
-    public async Task ResendConfirmationAsync(string? email, CancellationToken ct = default)
+    public async Task<ServiceResult> ResendConfirmationAsync(string? email, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(email))
-            return;
-
-        var normalized = AccountRules.Normalize(email.Trim());
-        var user = await db.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == normalized, ct);
-        if (user is null || user.EmailConfirmed)
-            return;
-
-        db.EmailConfirmations.RemoveRange(db.EmailConfirmations.Where(c => c.UserId == user.Id));
-        var token = AddConfirmation(user, time.GetUtcNow());
-        await db.SaveChangesAsync(ct);
-
-        await SendConfirmationAsync(user, token);
-    }
-
-    /// <summary>
-    /// ユーザー名かメールアドレス、パスワードで、ログインしてよいかを確かめる。
-    /// ユーザーがいるかどうかを、結果でもかかる時間でも明かさない。
-    /// パスワードが正しいと分かるまで、メールアドレスを確認したかどうかは明かさない。
-    /// </summary>
-    public async Task<(CredentialCheck Result, User? User)> CheckCredentialsAsync(
-        string? userNameOrEmail, string? password, CancellationToken ct = default)
-    {
-        // とても長いパスワードでハッシュの計算に時間をかけさせないよう、計算の前に長さを確かめる
-        if (string.IsNullOrWhiteSpace(userNameOrEmail) || string.IsNullOrEmpty(password)
-            || TextUtility.CountCodePoints(password) > AccountRules.PasswordMaxLength)
-            return (CredentialCheck.Failed, null);
-
-        // ユーザー名に @ は使えないので、@ を含めばメールアドレスとして探す
-        var key = AccountRules.Normalize(userNameOrEmail.Trim());
-        var user = key.Contains('@')
-            ? await db.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == key, ct)
-            : await db.Users.SingleOrDefaultAsync(u => u.NormalizedUserName == key, ct);
+        var user = await accounts.FindUnconfirmedUserAsync(email, ct);
         if (user is null)
+            return ServiceResult.Success;
+
+        string? token;
+        await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
-            PasswordHasher.VerifyDummy(password);
-            return (CredentialCheck.Failed, null);
+            token = await accounts.ReplaceConfirmationAsync(user, ct);
+            await tx.CommitAsync(CancellationToken.None);
         }
 
-        var now = time.GetUtcNow();
-        if (user.LockoutEnd > now)
-            return (CredentialCheck.LockedOut, null);
-
-        var check = PasswordHasher.Verify(password, user.PasswordHash);
-        if (check == PasswordCheck.Failed)
-            return await RecordFailedLoginAsync(user, now, ct)
-                ? (CredentialCheck.LockedOut, null)
-                : (CredentialCheck.Failed, null);
-
-        if (!user.EmailConfirmed)
-            return (CredentialCheck.EmailNotConfirmed, null);
-
-        user.FailedLoginCount = 0;
-        user.LockoutEnd = null;
-        if (check == PasswordCheck.SucceededNeedsRehash)
-            user.PasswordHash = PasswordHasher.Hash(password);
-        await db.SaveChangesAsync(ct);
-        return (CredentialCheck.Succeeded, user);
+        if (token is not null)
+            await accounts.SendConfirmationAsync(user, token);
+        return ServiceResult.Success;
     }
 
+    /// <summary>
+    /// ユーザー名かメールアドレス、パスワードで、ログインする。成功したら、セッションを作り、入口が渡すトークンを返す。
+    /// 失敗の回数を 0 に戻すことと、セッションを作ることは、一緒に成功するか、一緒に取り消す。
+    /// ユーザーがいるかどうかを、結果でもかかる時間でも明かさない。
+    /// エラー: invalid_credentials、locked_out、email_not_confirmed。
+    /// </summary>
+    public async Task<ServiceResult<string>> LoginAsync(
+        string? userNameOrEmail, string? password, bool persistent, CancellationToken ct = default)
+    {
+        var login = await accounts.ValidateLoginAsync(userNameOrEmail, password, ct);
+        if (login.WrongPassword)
+        {
+            // 断っても、失敗の回数は残す
+            await using var failTx = await db.Database.BeginTransactionAsync(ct);
+            var error = await accounts.RecordFailedLoginAsync(login.User!, ct);
+            await failTx.CommitAsync(CancellationToken.None);
+            return ServiceResult<string>.Failed(error);
+        }
+        if (login.Error is not null)
+            return ServiceResult<string>.Failed(login.Error);
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var recorded = await accounts.RecordLoginAsync(login, ct);
+        if (!recorded.Succeeded)
+            return ServiceResult<string>.Failed(recorded.Errors);
+        var token = await sessions.CreateAsync(login.User!.Id, persistent, ct);
+        await tx.CommitAsync(CancellationToken.None);
+        return ServiceResult<string>.Ok(token);
+    }
+
+    /// <summary>ユーザーを id で探す。いなければ null。</summary>
     public async Task<User?> FindUserAsync(Guid id, CancellationToken ct = default)
     {
-        return await db.Users.FindAsync([id], ct);
+        return await accounts.FindUserAsync(id, ct);
     }
-
-    /// <summary>
-    /// ログインの失敗を数え、決まりの回数に届いたらロックする。ロックしたら true。
-    /// 同時に何度も失敗しても数え漏れないよう、読んで足すのではなく、データベースの中で 1 を足す。
-    /// </summary>
-    private async Task<bool> RecordFailedLoginAsync(User user, DateTimeOffset now, CancellationToken ct)
-    {
-        await db.Users.Where(u => u.Id == user.Id).ExecuteUpdateAsync(s => s
-            .SetProperty(u => u.FailedLoginCount, u => u.FailedLoginCount + 1), ct);
-
-        var locked = await db.Users
-            .Where(u => u.Id == user.Id && u.FailedLoginCount >= AccountRules.MaxFailedLogins)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(u => u.FailedLoginCount, 0)
-                .SetProperty(u => u.LockoutEnd, now + AccountRules.LockoutDuration), ct);
-        return locked > 0;
-    }
-
-    /// <summary>確認のトークンを作り、保存する行を足す。保存はしない。渡すトークンを返す。</summary>
-    private string AddConfirmation(User user, DateTimeOffset now)
-    {
-        var token = SecretToken.Create();
-        db.EmailConfirmations.Add(new EmailConfirmation
-        {
-            User = user,
-            TokenHash = SecretToken.Hash(token),
-            CreatedAt = now,
-            ExpiresAt = now + AccountRules.EmailConfirmationLifetime,
-        });
-        return token;
-    }
-
-    /// <summary>
-    /// 確認のメールを送る。送れなくても例外は投げず、ログに残す。登録は済んでいて、後から送り直せるため。
-    /// 利用者の接続が切れても送信をやめないよう、要求の CancellationToken は受け取らない。
-    /// </summary>
-    private async Task SendConfirmationAsync(User user, string token)
-    {
-        var baseUrl = options.Value.WebBaseUrl.TrimEnd('/');
-        var link = $"{baseUrl}/confirm-email?token={token}";
-
-        var body = $"""
-            {user.UserName} さん
-
-            Frost へのご登録ありがとうございます。
-            次のリンクを開いて、メールアドレスの確認を済ませてください。
-
-            {link}
-
-            このメールに心当たりがない場合は、何もせずに削除してください。
-            """;
-
-        using var timeout = new CancellationTokenSource(EmailSendTimeout);
-        try
-        {
-            await mail.SendAsync(user.Email, "メールアドレスの確認", body, timeout.Token);
-        }
-        catch (Exception e)
-        {
-            // メールのサーバーが返す誤りの文には、宛先が入ることがある。ログに残さないよう、例外はそのまま渡さず、宛先を伏せる
-            logger.LogError("確認のメールを送れませんでした。ユーザー: {UserId}、誤り: {ErrorType} {ErrorMessage}",
-                user.Id, e.GetType().Name, e.Message.Replace(user.Email, "(宛先)", StringComparison.OrdinalIgnoreCase));
-        }
-    }
-
-    private static readonly AccountError DuplicateUserName =
-        new("userName", "duplicate", "このユーザー名はすでに使われています。");
-    private static readonly AccountError DuplicateEmail =
-        new("email", "duplicate", "このメールアドレスはすでに登録されています。");
 }

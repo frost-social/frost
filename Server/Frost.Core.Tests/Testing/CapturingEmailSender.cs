@@ -1,10 +1,12 @@
 using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
 using Frost.Core.Mail;
+using Microsoft.AspNetCore.WebUtilities;
 
-namespace Frost.Web.Bff.Tests.Testing;
+namespace Frost.Core.Tests.Testing;
 
 /// <summary>メールを送らずに、送ろうとした中身をためておく。テストで確認のメールを受け取るため。</summary>
-public class CapturingEmailSender : IEmailSender
+public partial class CapturingEmailSender : IEmailSender
 {
     public record SentEmail(string To, string Subject, string Body);
 
@@ -31,4 +33,18 @@ public class CapturingEmailSender : IEmailSender
     {
         return sent.LastOrDefault(m => m.To == to);
     }
+
+    /// <summary>あるアドレスに送った、いちばん新しい確認のメールのリンクから、トークンを取り出す。</summary>
+    public string ConfirmationToken(string to)
+    {
+        var mail = LatestTo(to) ?? throw new Xunit.Sdk.XunitException($"{to} に確認のメールが送られていない");
+        var link = ConfirmLinkPattern().Match(mail.Body);
+        Assert.True(link.Success, "確認のメールに、確認のリンクがない");
+
+        var query = QueryHelpers.ParseQuery(new Uri(link.Value).Query);
+        return query["token"].ToString();
+    }
+
+    [GeneratedRegex(@"https?://\S+/confirm-email\?\S+")]
+    private static partial Regex ConfirmLinkPattern();
 }

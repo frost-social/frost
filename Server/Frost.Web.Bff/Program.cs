@@ -1,5 +1,6 @@
 using Frost.Core;
 using Frost.Web.Bff.Accounts;
+using Frost.Web.Bff.Common;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.FileProviders.Physical;
@@ -31,17 +32,20 @@ if (builder.Environment.IsDevelopment())
 }
 
 builder.Services.AddOpenApi();
-builder.Services.AddProblemDetails();
+builder.Services.AddFrostErrorHandling();
 
 builder.Services.AddFrostCore(builder.Configuration);
 
 // ログイン状態は、Cookie（frost_session）のトークンで、データベースのセッションを探して確かめる。
-// ログインしていなければ 401、権限がなければ 403 を返す（AuthenticationHandler の既定の動き）
+// ログインしていなければ 401、権限がなければ 403 を返す（AuthenticationHandler の既定の動き）。
+// 401 の中身（code の unauthenticated）は、ErrorHandling が付ける
 builder.Services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
     .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null);
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+
+app.UseFrostErrorHandling();
 
 if (app.Environment.IsDevelopment())
 {
