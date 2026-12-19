@@ -9,11 +9,11 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 namespace Frost.Core.Tests.Accounts;
 
 /// <summary>
-/// ログイン状態（SessionService）を、入口を通さずに呼んで確かめる。
+/// ログイン状態の確かめ（SessionAuthenticator）とログアウトを、入口を通さずに呼んで確かめる。
 /// 設計は login.md にある。
 /// </summary>
 [Collection(CoreCollection.Name)]
-public class SessionServiceTests(CoreFixture core)
+public class SessionAuthenticatorTests(CoreFixture core)
 {
     [Fact]
     public async Task 作ったセッションは見つかり_消すと見つからない()
@@ -25,7 +25,7 @@ public class SessionServiceTests(CoreFixture core)
         Assert.True(session.Persistent);
         Assert.False(extended);
 
-        await core.Run<SessionService>(s => s.DeleteAsync(token));
+        await core.Run<AccountService>(s => s.LogoutAsync(token));
         Assert.Null((await Find(token)).Session);
     }
 
@@ -75,17 +75,17 @@ public class SessionServiceTests(CoreFixture core)
         // セッションを探した後、期限を延ばす直前に、ほかの要求がログアウトした状態を作る
         var options = new DbContextOptionsBuilder<FrostDbContext>();
         FrostDbContext.Configure(options, TestDatabase.ConnectionString(CoreFixture.DatabaseName));
-        options.AddInterceptors(new BeforeUpdate(() => core.Run<SessionService>(s => s.DeleteAsync(token))));
+        options.AddInterceptors(new BeforeUpdate(() => core.Run<AccountService>(s => s.LogoutAsync(token))));
         await using var db = new FrostDbContext(options.Options);
 
-        var result = await new SessionService(db, new SessionLogic(db, TimeProvider.System)).FindAsync(token);
+        var result = await new SessionAuthenticator(db, new SessionLogic(db, TimeProvider.System)).AuthenticateAsync(token);
 
         Assert.Equal((null, false), result);
     }
 
     private Task<(Session? Session, bool Extended)> Find(string? token)
     {
-        return core.Run<SessionService, (Session?, bool)>(s => s.FindAsync(token));
+        return core.Run<SessionAuthenticator, (Session?, bool)>(s => s.AuthenticateAsync(token));
     }
 
     /// <summary>確認済みのユーザーを 1 人保存し、ログインしてセッションを作る。</summary>

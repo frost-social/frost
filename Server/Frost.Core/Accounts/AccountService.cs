@@ -5,8 +5,8 @@ using Frost.Core.Database.Entities;
 namespace Frost.Core.Accounts;
 
 /// <summary>
-/// アカウントの登録、メールアドレスの確認、ログイン。入口から呼ぶ。
-/// ここでは、検証を呼ぶ、トランザクションをはる、更新を呼ぶ、確定する、だけを行う。処理の中身は AccountLogic にある。
+/// アカウントの登録、メールアドレスの確認、ログイン、ログアウト。入口から呼ぶ。
+/// ここでは、ロジックを呼ぶ、結果を次に渡す、トランザクションをはって確定する、だけを行う。分かれ道は、断られたら返すことだけ。処理の中身は AccountLogic にある。
 /// 返しうるエラーの code は、メソッドごとに書く。
 /// 設計は account.md、email-confirmation.md、login.md にある。
 /// </summary>
@@ -63,8 +63,6 @@ public class AccountService(FrostDbContext db, AccountLogic accounts, SessionLog
     public async Task<ServiceResult> ResendConfirmationAsync(string? email, CancellationToken ct = default)
     {
         var user = await accounts.FindUnconfirmedUserAsync(email, ct);
-        if (user is null)
-            return ServiceResult.Success;
 
         string? token;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
@@ -73,8 +71,8 @@ public class AccountService(FrostDbContext db, AccountLogic accounts, SessionLog
             await tx.CommitAsync(CancellationToken.None);
         }
 
-        if (token is not null)
-            await accounts.SendConfirmationAsync(user, token);
+        // メールは取り消せないので、確定した後に送る
+        await accounts.SendConfirmationAsync(user, token);
         return ServiceResult.Success;
     }
 
@@ -87,25 +85,28 @@ public class AccountService(FrostDbContext db, AccountLogic accounts, SessionLog
     public async Task<ServiceResult<string>> LoginAsync(
         string? userNameOrEmail, string? password, bool persistent, CancellationToken ct = default)
     {
-        var login = await accounts.ValidateLoginAsync(userNameOrEmail, password, ct);
-        if (login.WrongPassword)
-        {
-            // 断っても、失敗の回数は残す
-            await using var failTx = await db.Database.BeginTransactionAsync(ct);
-            var error = await accounts.RecordFailedLoginAsync(login.User!, ct);
-            await failTx.CommitAsync(CancellationToken.None);
-            return ServiceResult<string>.Failed(error);
-        }
-        if (login.Error is not null)
-            return ServiceResult<string>.Failed(login.Error);
+        var validated = await accounts.ValidateLoginAsync(userNameOrEmail, password, ct);
+        if (!validated.Succeeded)
+            return ServiceResult<string>.Failed(validated.Errors);
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var recorded = await accounts.RecordLoginAsync(login, ct);
+        var recorded = await accounts.RecordLoginAsync(validated.Value, ct);
         if (!recorded.Succeeded)
             return ServiceResult<string>.Failed(recorded.Errors);
-        var token = await sessions.CreateAsync(login.User!.Id, persistent, ct);
+        var token = await sessions.CreateAsync(validated.Value.User.Id, persistent, ct);
         await tx.CommitAsync(CancellationToken.None);
         return ServiceResult<string>.Ok(token);
+    }
+
+    /// <summary>
+    /// ログアウトする。トークンのセッションを消す。なければ何もしない。断ることがないので、結果は返さない。
+    /// トークンを要求のどこから読むか（Cookie など）は、入口の側で決める。
+    /// </summary>
+    public async Task LogoutAsync(string? token, CancellationToken ct = default)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await sessions.DeleteAsync(token, ct);
+        await tx.CommitAsync(CancellationToken.None);
     }
 
     /// <summary>ユーザーを id で探す。いなければ null。</summary>

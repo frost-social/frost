@@ -16,12 +16,8 @@ internal record RegisterInput(
 /// <summary>登録して保存したユーザーと、確認のメールで渡すトークン。</summary>
 internal record Registered(User User, string Token);
 
-/// <summary>
-/// ログインの検証の結果。断るときは Error が入る。
-/// WrongPassword のときは、断る前に失敗の回数を数える（RecordFailedLoginAsync）。
-/// NewPasswordHash は、ハッシュを作り直したときだけ入る。
-/// </summary>
-internal record LoginValidation(User? User, ServiceError? Error, bool WrongPassword, string? NewPasswordHash);
+/// <summary>ログインの検証を通ったユーザー。NewPasswordHash は、ハッシュを作り直したときだけ入る。</summary>
+internal record LoginValidation(User User, string? NewPasswordHash);
 
 /// <summary>
 /// アカウントの処理の中身。入口からは呼ばず、AccountService から呼ぶ。
@@ -127,7 +123,10 @@ public class AccountLogic(
         return updated > 0 ? ServiceResult.Success : ServiceResult.Failed(InvalidToken);
     }
 
-    /// <summary>確認のメールを送り直す相手を探す。いないか、もう確認済みなら null。</summary>
+    /// <summary>
+    /// 確認のメールを送り直す相手を探す。いないか、もう確認済みなら null。
+    /// アカウントがあるかどうかを明かさないため、相手がいなくても断らない。
+    /// </summary>
     internal async Task<User?> FindUnconfirmedUserAsync(string? email, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(email))
@@ -140,11 +139,14 @@ public class AccountLogic(
 
     /// <summary>
     /// 前の確認のトークンを消し、新しいものを保存して、メールで渡すトークンを返す。
-    /// 検証の後に確認が済んでいたら、何もせずに null を返す。
+    /// 送り直す相手がいないか、検証の後に確認が済んでいたら、何もせずに null を返す。
     /// 同時に送り直されても、削除と追加が重ならないよう、ユーザーの行をロックしてから行う。トランザクションの中で呼ぶ。
     /// </summary>
-    internal async Task<string?> ReplaceConfirmationAsync(User user, CancellationToken ct)
+    internal async Task<string?> ReplaceConfirmationAsync(User? user, CancellationToken ct)
     {
+        if (user is null)
+            return null;
+
         var locked = await db.Database
             .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users WHERE id = {user.Id} AND NOT email_confirmed FOR UPDATE")
             .ToListAsync(ct);
@@ -158,17 +160,18 @@ public class AccountLogic(
     }
 
     /// <summary>
-    /// ユーザー名かメールアドレス、パスワードで、ログインしてよいかを確かめる。データベースは更新しない。
+    /// ユーザー名かメールアドレス、パスワードで、ログインしてよいかを確かめる。
+    /// パスワードが違えば、断る前に失敗の回数を数える（RecordFailedLoginAsync）。そのほかは、データベースを更新しない。
     /// ユーザーがいるかどうかを、かかる時間で明かさないよう、いないときもハッシュの計算をする。
     /// パスワードが正しいと分かるまで、メールアドレスを確認したかどうかは明かさない。
     /// </summary>
-    internal async Task<LoginValidation> ValidateLoginAsync(
+    internal async Task<ServiceResult<LoginValidation>> ValidateLoginAsync(
         string? userNameOrEmail, string? password, CancellationToken ct)
     {
         // とても長いパスワードでハッシュの計算に時間をかけさせないよう、計算の前に長さを確かめる
         if (string.IsNullOrWhiteSpace(userNameOrEmail) || string.IsNullOrEmpty(password)
             || TextUtility.CountCodePoints(password) > AccountRules.PasswordMaxLength)
-            return new(null, InvalidCredentials, false, null);
+            return ServiceResult<LoginValidation>.Failed(InvalidCredentials);
 
         // ユーザー名に @ は使えないので、@ を含めばメールアドレスとして探す
         var key = AccountRules.Normalize(userNameOrEmail.Trim());
@@ -178,7 +181,7 @@ public class AccountLogic(
         if (user is null)
         {
             PasswordHasher.VerifyDummy(password);
-            return new(null, InvalidCredentials, false, null);
+            return ServiceResult<LoginValidation>.Failed(InvalidCredentials);
         }
 
         var lockoutEnd = await db.LoginLockouts
@@ -186,17 +189,17 @@ public class AccountLogic(
             .Select(f => f.LockoutEnd)
             .SingleOrDefaultAsync(ct);
         if (lockoutEnd > time.GetUtcNow())
-            return new(user, LockedOut, false, null);
+            return ServiceResult<LoginValidation>.Failed(LockedOut);
 
         var check = PasswordHasher.Verify(password, user.PasswordHash);
         if (check == PasswordCheck.Failed)
-            return new(user, InvalidCredentials, true, null);
+            return ServiceResult<LoginValidation>.Failed(await RecordFailedLoginAsync(user, ct));
 
         if (!user.EmailConfirmed)
-            return new(user, EmailNotConfirmed, false, null);
+            return ServiceResult<LoginValidation>.Failed(EmailNotConfirmed);
 
         var newHash = check == PasswordCheck.SucceededNeedsRehash ? PasswordHasher.Hash(password) : null;
-        return new(user, null, false, newHash);
+        return ServiceResult<LoginValidation>.Ok(new LoginValidation(user, newHash));
     }
 
     /// <summary>
@@ -205,7 +208,7 @@ public class AccountLogic(
     /// </summary>
     internal async Task<ServiceResult> RecordLoginAsync(LoginValidation login, CancellationToken ct)
     {
-        var user = login.User!;
+        var user = login.User;
         var now = time.GetUtcNow();
         var reset = await db.LoginLockouts
             .Where(f => f.UserId == user.Id && (f.LockoutEnd == null || f.LockoutEnd <= now))
@@ -225,19 +228,24 @@ public class AccountLogic(
 
     /// <summary>
     /// ログインの失敗を数え、決まりの回数に届いたらロックする。返すエラーは、ロックしたら locked_out、そうでなければ invalid_credentials。
+    /// 断る検証の中で、トランザクションの外から呼ぶので、途中で切れないよう 1 つの SQL で書く。
     /// 同時に何度も失敗しても数え漏れないよう、読んで足すのではなく、データベースの中で 1 を足す。
+    /// 検証の後に、ほかの要求の失敗でロックされていたら、数えずに locked_out を返す。
     /// </summary>
-    internal async Task<ServiceError> RecordFailedLoginAsync(User user, CancellationToken ct)
+    private async Task<ServiceError> RecordFailedLoginAsync(User user, CancellationToken ct)
     {
-        await db.LoginLockouts.Where(f => f.UserId == user.Id).ExecuteUpdateAsync(s => s
-            .SetProperty(f => f.FailedCount, f => f.FailedCount + 1), ct);
-
-        var locked = await db.LoginLockouts
-            .Where(f => f.UserId == user.Id && f.FailedCount >= AccountRules.MaxFailedLogins)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(f => f.FailedCount, 0)
-                .SetProperty(f => f.LockoutEnd, time.GetUtcNow() + AccountRules.LockoutDuration), ct);
-        return locked > 0 ? LockedOut : InvalidCredentials;
+        var now = time.GetUtcNow();
+        var lockUntil = now + AccountRules.LockoutDuration;
+        var max = AccountRules.MaxFailedLogins;
+        // ロックしたときだけ、回数を 0 に戻す。そのため、書き換えた後の回数が 0 なら、この失敗でロックしたと分かる
+        var counts = await db.Database.SqlQuery<int>($"""
+            UPDATE login_lockouts
+            SET failed_count = CASE WHEN failed_count + 1 >= {max} THEN 0 ELSE failed_count + 1 END,
+                lockout_end = CASE WHEN failed_count + 1 >= {max} THEN {lockUntil} ELSE lockout_end END
+            WHERE user_id = {user.Id} AND (lockout_end IS NULL OR lockout_end <= {now})
+            RETURNING failed_count AS "Value"
+            """).ToListAsync(ct);
+        return counts.Count == 0 || counts[0] == 0 ? LockedOut : InvalidCredentials;
     }
 
     internal async Task<User?> FindUserAsync(Guid id, CancellationToken ct)
@@ -248,10 +256,13 @@ public class AccountLogic(
     /// <summary>
     /// 確認のメールを送る。送れなくても例外は投げず、ログに残す。登録は済んでいて、後から送り直せるため。
     /// 利用者の接続が切れても送信をやめないよう、要求の CancellationToken は受け取らない。
-    /// 取り消せないので、トランザクションを確定した後に呼ぶ。
+    /// 取り消せないので、トランザクションを確定した後に呼ぶ。送る相手かトークンが null なら、何もしない。
     /// </summary>
-    internal async Task SendConfirmationAsync(User user, string token)
+    internal async Task SendConfirmationAsync(User? user, string? token)
     {
+        if (user is null || token is null)
+            return;
+
         var baseUrl = options.Value.WebBaseUrl.TrimEnd('/');
         var link = $"{baseUrl}/confirm-email?token={token}";
 

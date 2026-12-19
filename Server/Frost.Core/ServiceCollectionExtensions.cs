@@ -29,9 +29,9 @@ public static class ServiceCollectionExtensions
 
         // 今の時刻。テストで差し替えられるよう、DateTimeOffset.UtcNow を直接は使わない
         services.TryAddSingleton(TimeProvider.System);
-        // 入口から呼ぶサービスと、サービスから呼ぶロジック
+        // 入口から呼ぶサービスと、要求ごとの共通の仕組み、それらから呼ぶロジック
         services.AddScoped<AccountService>();
-        services.AddScoped<SessionService>();
+        services.AddScoped<SessionAuthenticator>();
         services.AddScoped<AccountLogic>();
         services.AddScoped<SessionLogic>();
 

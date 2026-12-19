@@ -62,9 +62,9 @@ public static class AccountEndpoints
         return TypedResults.NoContent();
     }
 
-    private static async Task<NoContent> Logout(SessionService sessions, HttpContext http, CancellationToken ct)
+    private static async Task<NoContent> Logout(AccountService accounts, HttpContext http, CancellationToken ct)
     {
-        await sessions.DeleteAsync(http.Request.Cookies[SessionCookie.Name], ct);
+        await accounts.LogoutAsync(http.Request.Cookies[SessionCookie.Name], ct);
         SessionCookie.Delete(http);
         return TypedResults.NoContent();
     }

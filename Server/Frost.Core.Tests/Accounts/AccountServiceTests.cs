@@ -30,7 +30,7 @@ public class AccountServiceTests(CoreFixture core)
 
         var byName = await Login(userName, Password);
         Assert.True(byName.Succeeded);
-        var session = await core.Run<SessionService, (Session? Session, bool)>(s => s.FindAsync(byName.Value));
+        var session = await core.Run<SessionAuthenticator, (Session? Session, bool)>(s => s.AuthenticateAsync(byName.Value));
         Assert.Equal(userName, (await core.Run<AccountService, User?>(s => s.FindUserAsync(session.Session!.UserId)))!.UserName);
         Assert.True((await Login(email.ToUpperInvariant(), Password)).Succeeded);
     }
@@ -99,6 +99,22 @@ public class AccountServiceTests(CoreFixture core)
         AssertError(await Login(userName, "wrong password!"), "locked_out");
 
         AssertError(await Login(email, Password), "locked_out");
+    }
+
+    [Fact]
+    public async Task 同時に何度も失敗しても_数え漏れず_5回目でロックする()
+    {
+        var (userName, _) = await RegisterConfirmed();
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Login(userName, "wrong password!")));
+
+        // 4 回目までは数えるだけ。5 回目でロックし、その後はロックされていると返す
+        Assert.Equal(4, results.Count(r => r.Errors.Single().Code == "invalid_credentials"));
+        Assert.Equal(4, results.Count(r => r.Errors.Single().Code == "locked_out"));
+        var lockout = await core.Run<FrostDbContext, LoginLockout>(db =>
+            db.LoginLockouts.SingleAsync(f => f.User.UserName == userName));
+        Assert.Equal(0, lockout.FailedCount);
+        Assert.True(lockout.LockoutEnd > DateTimeOffset.UtcNow);
     }
 
     [Fact]

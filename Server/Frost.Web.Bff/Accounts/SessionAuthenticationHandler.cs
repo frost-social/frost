@@ -8,7 +8,7 @@ namespace Frost.Web.Bff.Accounts;
 
 /// <summary>
 /// Cookie（frost_session）のトークンで、ログイン中のユーザーを確かめる。
-/// セッションそのものは Frost.Core の SessionService が扱い、ここでは Cookie を読み、期限が延びたら渡し直すことだけをする。
+/// セッションそのものは Frost.Core の SessionAuthenticator が扱い、ここでは Cookie を読み、期限が延びたら渡し直すことだけをする。
 /// ASP.NET Core の認証の部品として組み込むので、RequireAuthorization がそのまま使える。
 /// 設計は login.md にある。
 /// </summary>
@@ -16,7 +16,7 @@ public class SessionAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
-    SessionService sessions)
+    SessionAuthenticator sessions)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "FrostSession";
@@ -27,7 +27,7 @@ public class SessionAuthenticationHandler(
         if (string.IsNullOrEmpty(token))
             return AuthenticateResult.NoResult();
 
-        var (session, extended) = await sessions.FindAsync(token, Context.RequestAborted);
+        var (session, extended) = await sessions.AuthenticateAsync(token, Context.RequestAborted);
         if (session is null)
             return AuthenticateResult.NoResult();
 
