@@ -1,0 +1,320 @@
+using Frost.Core.Common;
+using Frost.Core.Database;
+using Frost.Core.Database.Entities;
+using Frost.Core.Mail;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Npgsql;
+
+namespace Frost.Core.Accounts;
+
+/// <summary>登録の検証を通った入力。パスワードは、ハッシュにしてある。</summary>
+internal record RegisterInput(
+    string UserName, string NormalizedUserName, string Email, string NormalizedEmail, string PasswordHash);
+
+/// <summary>登録して保存したユーザーと、確認のメールで渡すトークン。</summary>
+internal record Registered(User User, string Token);
+
+/// <summary>ログインの検証を通ったユーザー。NewPasswordHash は、ハッシュを作り直したときだけ入る。</summary>
+internal record LoginValidation(User User, string? NewPasswordHash);
+
+/// <summary>
+/// アカウントの処理の中身。入口からは呼ばず、AccountService から呼ぶ。
+/// 設計は account.md、email-confirmation.md、login.md にある。
+/// </summary>
+public class AccountLogic(
+    FrostDbContext db,
+    IEmailSender mail,
+    IOptions<FrostOptions> options,
+    TimeProvider time,
+    ILogger<AccountLogic> logger)
+{
+    /// <summary>メールの送信を打ち切るまでの時間。メールのサーバーが応えないときに、利用者を待たせ続けないため。</summary>
+    private static readonly TimeSpan EmailSendTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// 登録の入力を確かめる。形のエラーと重複を、入力欄ごとにすべて集めて返す。
+    /// エラーがなければ、パスワードのハッシュまで作る。重い計算を、トランザクションの外で済ませるため。
+    /// </summary>
+    internal async Task<ServiceResult<RegisterInput>> ValidateRegisterAsync(
+        string? userName, string? email, string? password, CancellationToken ct)
+    {
+        userName = userName?.Trim();
+        email = email?.Trim();
+
+        var errors = AccountRules.Validate(userName, email, password);
+        var normalizedUserName = AccountRules.Normalize(userName ?? "");
+        var normalizedEmail = AccountRules.Normalize(email ?? "");
+
+        if (!errors.Any(e => e.Field == "userName")
+            && await db.Users.AnyAsync(u => u.NormalizedUserName == normalizedUserName, ct))
+            errors.Add(DuplicateUserName);
+        if (!errors.Any(e => e.Field == "email")
+            && await db.Users.AnyAsync(u => u.NormalizedEmail == normalizedEmail, ct))
+            errors.Add(DuplicateEmail);
+        if (errors.Count > 0)
+            return ServiceResult<RegisterInput>.Failed(errors);
+
+        return ServiceResult<RegisterInput>.Ok(new RegisterInput(
+            userName!, normalizedUserName, email!, normalizedEmail, PasswordHasher.Hash(password!)));
+    }
+
+    /// <summary>
+    /// ユーザーと確認のトークンを保存し、ユーザーと、メールで渡すトークンを返す。
+    /// 検証と保存のあいだに同じ名前で登録されていたら、検証と同じエラーを返す。
+    /// </summary>
+    internal async Task<ServiceResult<Registered>> RegisterAsync(
+        RegisterInput input, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var user = new User
+        {
+            UserName = input.UserName,
+            NormalizedUserName = input.NormalizedUserName,
+            Email = input.Email,
+            NormalizedEmail = input.NormalizedEmail,
+            PasswordHash = input.PasswordHash,
+            CreatedAt = now,
+        };
+        db.Users.Add(user);
+        // 最初の失敗のときに作ると、同時に失敗したときに 2 つ作ろうとしてぶつかるので、登録のときに作る
+        db.LoginLockouts.Add(new LoginLockout { User = user });
+        var token = AddConfirmation(user, now);
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg)
+        {
+            return ServiceResult<Registered>.Failed(
+                pg.ConstraintName?.Contains("user_name") == true ? DuplicateUserName : DuplicateEmail);
+        }
+
+        return ServiceResult<Registered>.Ok(new Registered(user, token));
+    }
+
+    /// <summary>トークンの確認の行を探す。リンクが正しくないか、期限が切れていれば invalid_token。</summary>
+    internal async Task<ServiceResult<EmailConfirmation>> ValidateConfirmEmailAsync(string? token, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(token))
+            return ServiceResult<EmailConfirmation>.Failed(InvalidToken);
+
+        var hash = SecretToken.Hash(token);
+        var now = time.GetUtcNow();
+        var confirmation = await db.EmailConfirmations
+            .SingleOrDefaultAsync(c => c.TokenHash == hash && c.ExpiresAt > now, ct);
+        return confirmation is null
+            ? ServiceResult<EmailConfirmation>.Failed(InvalidToken)
+            : ServiceResult<EmailConfirmation>.Ok(confirmation);
+    }
+
+    /// <summary>
+    /// メールアドレスを確認済みにする。検証の後に、送り直しでトークンが消されていたら invalid_token。
+    /// リンクをもう一度開いてもエラーにならないよう、使ったトークンは消さず、期限まで残す。
+    /// 同じリンクを同時に開いても、どちらも成功するよう、行の版は比べずに、データベースの中で確認済みにする。
+    /// </summary>
+    internal async Task<ServiceResult> ConfirmEmailAsync(EmailConfirmation confirmation, CancellationToken ct)
+    {
+        var updated = await db.Users
+            .Where(u => u.Id == confirmation.UserId && db.EmailConfirmations.Any(c => c.Id == confirmation.Id))
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.EmailConfirmed, true), ct);
+        return updated > 0 ? ServiceResult.Success : ServiceResult.Failed(InvalidToken);
+    }
+
+    /// <summary>
+    /// 確認のメールを送り直す相手を探す。いないか、もう確認済みなら null。
+    /// アカウントがあるかどうかを明かさないため、相手がいなくても断らない。
+    /// </summary>
+    internal async Task<User?> FindUnconfirmedUserAsync(string? email, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+            return null;
+
+        var normalized = AccountRules.Normalize(email.Trim());
+        var user = await db.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == normalized, ct);
+        return user is null || user.EmailConfirmed ? null : user;
+    }
+
+    /// <summary>
+    /// 前の確認のトークンを消し、新しいものを保存して、メールで渡すトークンを返す。
+    /// 送り直す相手がいないか、検証の後に確認が済んでいたら、何もせずに null を返す。
+    /// 同時に送り直されても、削除と追加が重ならないよう、ユーザーの行をロックしてから行う。トランザクションの中で呼ぶ。
+    /// </summary>
+    internal async Task<string?> ReplaceConfirmationAsync(User? user, CancellationToken ct)
+    {
+        if (user is null)
+            return null;
+
+        var locked = await db.Database
+            .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users WHERE id = {user.Id} AND NOT email_confirmed FOR UPDATE")
+            .ToListAsync(ct);
+        if (locked.Count == 0)
+            return null;
+
+        await db.EmailConfirmations.Where(c => c.UserId == user.Id).ExecuteDeleteAsync(ct);
+        var token = AddConfirmation(user, time.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return token;
+    }
+
+    /// <summary>
+    /// ユーザー名かメールアドレス、パスワードで、ログインしてよいかを確かめる。
+    /// パスワードが違えば、断る前に失敗の回数を数える（RecordFailedLoginAsync）。そのほかは、データベースを更新しない。
+    /// ユーザーがいるかどうかを、かかる時間で明かさないよう、いないときもハッシュの計算をする。
+    /// パスワードが正しいと分かるまで、メールアドレスを確認したかどうかは明かさない。
+    /// </summary>
+    internal async Task<ServiceResult<LoginValidation>> ValidateLoginAsync(
+        string? userNameOrEmail, string? password, CancellationToken ct)
+    {
+        // とても長いパスワードでハッシュの計算に時間をかけさせないよう、計算の前に長さを確かめる
+        if (string.IsNullOrWhiteSpace(userNameOrEmail) || string.IsNullOrEmpty(password)
+            || TextUtility.CountCodePoints(password) > AccountRules.PasswordMaxLength)
+            return ServiceResult<LoginValidation>.Failed(InvalidCredentials);
+
+        // ユーザー名に @ は使えないので、@ を含めばメールアドレスとして探す
+        var key = AccountRules.Normalize(userNameOrEmail.Trim());
+        var user = key.Contains('@')
+            ? await db.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == key, ct)
+            : await db.Users.SingleOrDefaultAsync(u => u.NormalizedUserName == key, ct);
+        if (user is null)
+        {
+            PasswordHasher.VerifyDummy(password);
+            return ServiceResult<LoginValidation>.Failed(InvalidCredentials);
+        }
+
+        var lockoutEnd = await db.LoginLockouts
+            .Where(f => f.UserId == user.Id)
+            .Select(f => f.LockoutEnd)
+            .SingleOrDefaultAsync(ct);
+        if (lockoutEnd > time.GetUtcNow())
+            return ServiceResult<LoginValidation>.Failed(LockedOut);
+
+        var check = PasswordHasher.Verify(password, user.PasswordHash);
+        if (check == PasswordCheck.Failed)
+            return ServiceResult<LoginValidation>.Failed(await RecordFailedLoginAsync(user, ct));
+
+        if (!user.EmailConfirmed)
+            return ServiceResult<LoginValidation>.Failed(EmailNotConfirmed);
+
+        var newHash = check == PasswordCheck.SucceededNeedsRehash ? PasswordHasher.Hash(password) : null;
+        return ServiceResult<LoginValidation>.Ok(new LoginValidation(user, newHash));
+    }
+
+    /// <summary>
+    /// ログインに成功したことを保存する。失敗の回数を 0 に戻し、要ればパスワードのハッシュを書き換える。
+    /// 検証の後に、ほかの要求の失敗でロックされていたら、何も書き換えずに locked_out を返す。
+    /// </summary>
+    internal async Task<ServiceResult> RecordLoginAsync(LoginValidation login, CancellationToken ct)
+    {
+        var user = login.User;
+        var now = time.GetUtcNow();
+        var reset = await db.LoginLockouts
+            .Where(f => f.UserId == user.Id && (f.LockoutEnd == null || f.LockoutEnd <= now))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(f => f.FailedCount, 0)
+                .SetProperty(f => f.LockoutEnd, (DateTimeOffset?)null), ct);
+        if (reset == 0)
+            return ServiceResult.Failed(LockedOut);
+
+        if (login.NewPasswordHash is not null)
+        {
+            user.PasswordHash = login.NewPasswordHash;
+            await db.SaveChangesAsync(ct);
+        }
+        return ServiceResult.Success;
+    }
+
+    /// <summary>
+    /// ログインの失敗を数え、決まりの回数に届いたらロックする。返すエラーは、ロックしたら locked_out、そうでなければ invalid_credentials。
+    /// 断る検証の中で、トランザクションの外から呼ぶので、途中で切れないよう 1 つの SQL で書く。
+    /// 同時に何度も失敗しても数え漏れないよう、読んで足すのではなく、データベースの中で 1 を足す。
+    /// 検証の後に、ほかの要求の失敗でロックされていたら、数えずに locked_out を返す。
+    /// </summary>
+    private async Task<ServiceError> RecordFailedLoginAsync(User user, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var lockUntil = now + AccountRules.LockoutDuration;
+        var max = AccountRules.MaxFailedLogins;
+        // ロックしたときだけ、回数を 0 に戻す。そのため、書き換えた後の回数が 0 なら、この失敗でロックしたと分かる
+        var counts = await db.Database.SqlQuery<int>($"""
+            UPDATE login_lockouts
+            SET failed_count = CASE WHEN failed_count + 1 >= {max} THEN 0 ELSE failed_count + 1 END,
+                lockout_end = CASE WHEN failed_count + 1 >= {max} THEN {lockUntil} ELSE lockout_end END
+            WHERE user_id = {user.Id} AND (lockout_end IS NULL OR lockout_end <= {now})
+            RETURNING failed_count AS "Value"
+            """).ToListAsync(ct);
+        return counts.Count == 0 || counts[0] == 0 ? LockedOut : InvalidCredentials;
+    }
+
+    internal async Task<User?> FindUserAsync(Guid id, CancellationToken ct)
+    {
+        return await db.Users.FindAsync([id], ct);
+    }
+
+    /// <summary>
+    /// 確認のメールを送る。送れなくても例外は投げず、ログに残す。登録は済んでいて、後から送り直せるため。
+    /// 利用者の接続が切れても送信をやめないよう、要求の CancellationToken は受け取らない。
+    /// 取り消せないので、トランザクションを確定した後に呼ぶ。送る相手かトークンが null なら、何もしない。
+    /// </summary>
+    internal async Task SendConfirmationAsync(User? user, string? token)
+    {
+        if (user is null || token is null)
+            return;
+
+        var baseUrl = options.Value.WebBaseUrl.TrimEnd('/');
+        var link = $"{baseUrl}/confirm-email?token={token}";
+
+        var body = $"""
+            {user.UserName} さん
+
+            Frost へのご登録ありがとうございます。
+            次のリンクを開いて、メールアドレスの確認を済ませてください。
+
+            {link}
+
+            このメールに心当たりがない場合は、何もせずに削除してください。
+            """;
+
+        using var timeout = new CancellationTokenSource(EmailSendTimeout);
+        try
+        {
+            await mail.SendAsync(user.Email, "メールアドレスの確認", body, timeout.Token);
+        }
+        catch (Exception e)
+        {
+            // メールのサーバーが返すエラーの文には、宛先が入ることがある。ログに残さないよう、例外はそのまま渡さず、宛先を伏せる
+            logger.LogError("確認のメールを送れませんでした。ユーザー: {UserId}、エラー: {ErrorType} {ErrorMessage}",
+                user.Id, e.GetType().Name, e.Message.Replace(user.Email, "(宛先)", StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    /// <summary>確認のトークンを作り、保存する行を足す。保存はしない。渡すトークンを返す。</summary>
+    private string AddConfirmation(User user, DateTimeOffset now)
+    {
+        var token = SecretToken.Create();
+        db.EmailConfirmations.Add(new EmailConfirmation
+        {
+            User = user,
+            TokenHash = SecretToken.Hash(token),
+            CreatedAt = now,
+            ExpiresAt = now + AccountRules.EmailConfirmationLifetime,
+        });
+        return token;
+    }
+
+    private static readonly ServiceError DuplicateUserName =
+        new("duplicate", "This user name is already taken.", "userName");
+    private static readonly ServiceError DuplicateEmail =
+        new("duplicate", "This email address is already registered.", "email");
+    private static readonly ServiceError InvalidToken =
+        new("invalid_token", "The link is invalid or has expired.");
+    // ユーザーがいないときも、パスワードが違うときも同じにする。アカウントがあるかどうかを明かさないため
+    private static readonly ServiceError InvalidCredentials =
+        new("invalid_credentials", "The user name, email address, or password is incorrect.");
+    private static readonly ServiceError LockedOut =
+        new("locked_out", "Too many failed login attempts. Try again later.");
+    private static readonly ServiceError EmailNotConfirmed =
+        new("email_not_confirmed", "Your email address has not been confirmed. Open the link in the email we sent you.");
+}

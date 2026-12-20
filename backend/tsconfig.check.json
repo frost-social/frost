@@ -1,9 +1,0 @@
-{
-  "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "noEmit": true,
-    "incremental": false,
-  },
-  "include": ["src", "scripts", "prisma"],
-  "exclude": ["node_modules", "test", "dist", "**/*spec.ts"]
-}
