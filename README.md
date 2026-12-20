@@ -69,5 +69,9 @@ dotnet test
 
 テーブルの定義を変えたら、環境変数 `FROST_UPDATE_SCHEMA=1` を付けてテストを動かし、`Server/Frost.Core/Database/schema.sql` を書き直す。
 
+### 設計のドキュメント
+
+コードのコメントに出てくる設計のドキュメント（`login.md` など）は、公開していない。
+
 ## License
 MIT
