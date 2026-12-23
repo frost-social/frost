@@ -33,7 +33,8 @@ public class TimeoutTests(CoreFixture core)
             db.Users.Where(u => u.UserName == userName)
                 .ExecuteUpdateAsync(s => s.SetProperty(u => u.Bio, "changed"))));
 
-        // EF Core が別の例外で包むことがあるので、中までたどる
+        // 例外の中までたどり、PostgresException を探す
+        // ・EF Core が別の例外で包むことがある
         var postgres = error;
         while (postgres is not null and not PostgresException)
             postgres = postgres.InnerException;
@@ -44,7 +45,8 @@ public class TimeoutTests(CoreFixture core)
     [Fact]
     public async Task トランザクションの途中で5秒ほど何も送らなければ_接続が切られる()
     {
-        // 上限を付けない開発中の設定と並べて、同じだけ待つ。切られるのが上限のためだと分かるようにするため
+        // 上限を付けない開発中の設定と並べて、同じだけ待つ
+        // ・切られるのが上限のためだと分かるようにする
         var limited = WaitInTransaction(idleInTransactionTimeout: true);
         var unlimited = WaitInTransaction(idleInTransactionTimeout: false);
 

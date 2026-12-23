@@ -78,7 +78,8 @@ public class AccountLogic(
             CreatedAt = now,
         };
         db.Users.Add(user);
-        // 最初の失敗のときに作ると、同時に失敗したときに 2 つ作ろうとしてぶつかるので、登録のときに作る
+        // LoginLockouts は登録のときに作る
+        // ・最初の失敗のときに作ると、同時に失敗したときに 2 つ作ろうとしてぶつかる
         db.LoginLockouts.Add(new LoginLockout { User = user });
         var token = AddConfirmation(user, now);
 
@@ -168,12 +169,14 @@ public class AccountLogic(
     internal async Task<ServiceResult<LoginValidation>> ValidateLoginAsync(
         string? userNameOrEmail, string? password, CancellationToken ct)
     {
-        // とても長いパスワードでハッシュの計算に時間をかけさせないよう、計算の前に長さを確かめる
+        // ハッシュの計算の前に、パスワードの長さを確かめる
+        // ・とても長いパスワードで、計算に時間をかけさせない
         if (string.IsNullOrWhiteSpace(userNameOrEmail) || string.IsNullOrEmpty(password)
             || TextUtility.CountCodePoints(password) > AccountRules.PasswordMaxLength)
             return ServiceResult<LoginValidation>.Failed(InvalidCredentials);
 
-        // ユーザー名に @ は使えないので、@ を含めばメールアドレスとして探す
+        // @ を含めば、メールアドレスとして探す
+        // ・ユーザー名に @ は使えない
         var key = AccountRules.Normalize(userNameOrEmail.Trim());
         var user = key.Contains('@')
             ? await db.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == key, ct)
@@ -237,7 +240,8 @@ public class AccountLogic(
         var now = time.GetUtcNow();
         var lockUntil = now + AccountRules.LockoutDuration;
         var max = AccountRules.MaxFailedLogins;
-        // ロックしたときだけ、回数を 0 に戻す。そのため、書き換えた後の回数が 0 なら、この失敗でロックしたと分かる
+        // ロックしたときだけ、回数を 0 に戻す
+        // ・書き換えた後の回数が 0 なら、この失敗でロックしたと分かる
         var counts = await db.Database.SqlQuery<int>($"""
             UPDATE login_lockouts
             SET failed_count = CASE WHEN failed_count + 1 >= {max} THEN 0 ELSE failed_count + 1 END,
@@ -284,7 +288,8 @@ public class AccountLogic(
         }
         catch (Exception e)
         {
-            // メールのサーバーが返すエラーの文には、宛先が入ることがある。ログに残さないよう、例外はそのまま渡さず、宛先を伏せる
+            // 例外はそのまま渡さず、エラーの文の宛先を伏せてログに残す
+            // ・メールのサーバーが返すエラーの文には、宛先が入ることがある
             logger.LogError("確認のメールを送れませんでした。ユーザー: {UserId}、エラー: {ErrorType} {ErrorMessage}",
                 user.Id, e.GetType().Name, e.Message.Replace(user.Email, "(宛先)", StringComparison.OrdinalIgnoreCase));
         }
@@ -310,7 +315,8 @@ public class AccountLogic(
         new("duplicate", "This email address is already registered.", "email");
     private static readonly ServiceError InvalidToken =
         new("invalid_token", "The link is invalid or has expired.");
-    // ユーザーがいないときも、パスワードが違うときも同じにする。アカウントがあるかどうかを明かさないため
+    // ユーザーがいないときも、パスワードが違うときも、同じエラーにする
+    // ・アカウントがあるかどうかを明かさない
     private static readonly ServiceError InvalidCredentials =
         new("invalid_credentials", "The user name, email address, or password is incorrect.");
     private static readonly ServiceError LockedOut =

@@ -63,7 +63,8 @@ public class AccountRulesTests
     [Fact]
     public void パスワードの長さはコードポイントで数える()
     {
-        // 絵文字 10 個は、UTF-16 では 20 だが、コードポイントでは 10 文字なので通る
+        // 絵文字 10 個は通る
+        // ・UTF-16 では 20 だが、コードポイントでは 10 文字と数える
         Assert.Empty(AccountRules.Validate("frost_user", "user@example.com", string.Concat(Enumerable.Repeat("😀", 10))));
         // 9 文字は短い
         Assert.Single(AccountRules.Validate("frost_user", "user@example.com", string.Concat(Enumerable.Repeat("😀", 9))));

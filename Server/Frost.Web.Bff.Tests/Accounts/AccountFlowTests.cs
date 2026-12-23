@@ -115,7 +115,8 @@ public class AccountFlowTests(FrostAppFactory factory)
         Assert.Equal(HttpStatusCode.OK, (await SendWithCookie(client, HttpMethod.Get, "/web/account/me", cookie)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await SendWithCookie(client, HttpMethod.Post, "/web/account/logout", cookie)).StatusCode);
 
-        // Cookie を消さずに持っていても、サーバーのセッションが消えているので使えない
+        // Cookie を消さずに持っていても使えない
+        // ・サーバーのセッションが消えている
         Assert.Equal(HttpStatusCode.Unauthorized, (await SendWithCookie(client, HttpMethod.Get, "/web/account/me", cookie)).StatusCode);
     }
 

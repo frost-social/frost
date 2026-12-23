@@ -20,7 +20,8 @@ public static class ErrorHandling
     {
         services.AddProblemDetails();
         services.AddExceptionHandler<UnexpectedErrorHandler>();
-        // 要求の JSON を読めなかったときは、本番でも例外にして、上の部品で 400 の返事にする（既定では、本番は中身のない 400）
+        // 要求の JSON を読めなかったときは、本番でも例外にして、上の部品で 400 の返事にする
+        // ・既定では、本番は中身のない 400 を返す
         services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
         return services;
     }
@@ -29,7 +30,8 @@ public static class ErrorHandling
     {
         app.UseExceptionHandler(new ExceptionHandlerOptions
         {
-            // 壊れた要求と、ほかの操作との重なりは、サーバーの不具合ではないので、エラーとしてログに出さない
+            // 壊れた要求と、ほかの操作との重なりは、エラーとしてログに出さない
+            // ・サーバーの不具合ではない
             SuppressDiagnosticsCallback = c => c.Exception is BadHttpRequestException || CommonErrors.FromException(c.Exception) is not null,
         });
 
@@ -69,7 +71,8 @@ public static class ErrorHandling
                 return true;
             }
 
-            // ほかの操作との重なりのような、ふつうのエラーとして返す例外。トランザクションはもう取り消されている
+            // ほかの操作との重なりのような、ふつうのエラーとして返す例外は、そのエラーの返事にする
+            // ・トランザクションはもう取り消されている
             if (CommonErrors.FromException(exception) is { } known)
             {
                 await ErrorResponse.From(ServiceResult.Failed(known)).ExecuteAsync(http);

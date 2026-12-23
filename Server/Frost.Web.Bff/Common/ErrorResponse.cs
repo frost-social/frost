@@ -36,7 +36,8 @@ public static class ErrorResponse
         if (result.Succeeded)
             throw new ArgumentException("成功した結果は、エラーの返事にできない。", nameof(result));
 
-        // 2 つ以上並ぶのは入力のエラーをまとめるときだけで、どれも同じ状態コードになるので、先頭で決める
+        // 状態コードは、先頭のエラーで決める
+        // ・2 つ以上並ぶのは入力のエラーをまとめるときだけで、どれも同じ状態コードになる
         var status = StatusCodesByCode.GetValueOrDefault(result.Errors[0].Code, StatusCodes.Status400BadRequest);
         return Create(status, result.Errors);
     }

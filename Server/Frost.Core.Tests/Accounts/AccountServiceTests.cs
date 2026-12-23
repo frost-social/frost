@@ -131,7 +131,8 @@ public class AccountServiceTests(CoreFixture core)
 
         Assert.True((await Register(userName, email)).Succeeded);
         Assert.Null(core.Emails.LatestTo(email));
-        // 送り直しも失敗を伝えない。アカウントがあることが分かってしまうため
+        // 送り直しも失敗を伝えない
+        // ・伝えると、アカウントがあることが分かってしまう
         await Resend(email);
 
         core.Emails.SetFailing(email, false);

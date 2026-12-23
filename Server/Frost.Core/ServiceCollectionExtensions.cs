@@ -27,7 +27,8 @@ public static class ServiceCollectionExtensions
         services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.Section));
         services.AddTransient<IEmailSender, SmtpEmailSender>();
 
-        // 今の時刻。テストで差し替えられるよう、DateTimeOffset.UtcNow を直接は使わない
+        // 今の時刻は TimeProvider から読み、DateTimeOffset.UtcNow は直接使わない
+        // ・テストで時刻を差し替えられるようにする
         services.TryAddSingleton(TimeProvider.System);
         // 入口から呼ぶサービスと、要求ごとの共通の仕組み、それらから呼ぶロジック
         services.AddScoped<AccountService>();

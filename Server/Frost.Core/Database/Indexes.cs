@@ -10,8 +10,8 @@ public static class Indexes
 {
     public static void Configure(ModelBuilder b)
     {
-        // users: 重複の確かめと、ログインのときの検索に使う。
-        // 同時に登録されても重複しないよう、一意にする
+        // users: 重複の確かめと、ログインのときの検索に使う。一意にする
+        // ・同時に登録されても重複しないようにする
         b.Entity<User>().HasIndex(u => u.NormalizedUserName).IsUnique();
         b.Entity<User>().HasIndex(u => u.NormalizedEmail).IsUnique();
 

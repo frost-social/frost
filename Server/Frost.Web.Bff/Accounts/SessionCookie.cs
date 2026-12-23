@@ -26,9 +26,11 @@ public static class SessionCookie
         return new CookieOptions
         {
             HttpOnly = true,
-            // ほかのサイトから送られた要求には Cookie を付けない。CSRF を防ぐため
+            // ほかのサイトから送られた要求には Cookie を付けない
+            // ・CSRF を防ぐ
             SameSite = SameSiteMode.Strict,
-            // 本番では HTTPS のときだけ送る。開発中は http でも動かせるよう、要求に合わせる
+            // 本番では HTTPS のときだけ送る。開発中は要求に合わせる
+            // ・開発中は http でも動かせるようにする
             Secure = !development || context.Request.IsHttps,
             Path = "/",
             // 期限がなければ、ブラウザを閉じると消える

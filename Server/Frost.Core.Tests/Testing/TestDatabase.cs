@@ -48,7 +48,8 @@ public static class TestDatabase
 
         var configuration = new ConfigurationBuilder()
             .AddJsonFile(Path.Combine(bffDir, "appsettings.Development.json"), optional: false)
-            // .env は . で始まるので、見ないファイルの決まりを外して読む（Program.cs と同じ）
+            // .env を、見ないファイルの決まりを外して読む（Program.cs と同じ）
+            // ・.env は . で始まるので、既定では見ないファイルになる
             .AddIniFile(new PhysicalFileProvider(repoRoot, ExclusionFilters.None), ".env", optional: true, reloadOnChange: false)
             .Build();
 

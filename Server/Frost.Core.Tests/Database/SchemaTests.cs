@@ -31,7 +31,8 @@ public class SchemaTests
 
     private static string GenerateSchema()
     {
-        // テーブルの形を書き出すだけなので、データベースにはつながない
+        // データベースにはつながない
+        // ・テーブルの形を書き出すだけで、データベースは要らない
         var builder = new DbContextOptionsBuilder<FrostDbContext>();
         FrostDbContext.Configure(builder, "Host=localhost");
         using var db = new FrostDbContext(builder.Options);

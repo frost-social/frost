@@ -33,7 +33,8 @@ public class AccountService(FrostDbContext db, AccountLogic accounts, SessionLog
             registered = result.Value;
         }
 
-        // メールは取り消せないので、確定した後に送る
+        // メールは、確定した後に送る
+        // ・メールは取り消せない
         await accounts.SendConfirmationAsync(registered.User, registered.Token);
         return ServiceResult.Success;
     }
@@ -71,7 +72,8 @@ public class AccountService(FrostDbContext db, AccountLogic accounts, SessionLog
             await tx.CommitAsync(CancellationToken.None);
         }
 
-        // メールは取り消せないので、確定した後に送る
+        // メールは、確定した後に送る
+        // ・メールは取り消せない
         await accounts.SendConfirmationAsync(user, token);
         return ServiceResult.Success;
     }
