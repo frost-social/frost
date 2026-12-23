@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Diagnostics;
 namespace Frost.Web.Bff.Common;
 
 /// <summary>
-/// サービスの結果が返らないエラー（ログインしていない、壊れた要求、ない URL、ほかの操作との重なり、思いがけない例外）も、
+/// サービスの結果が返らないエラー（ログインしていない、壊れた要求、ない URL、ほかの要求との重なり、予期しない例外）も、
 /// サービスのエラーと同じ errors の形で返す。画面が、どのエラーも同じ読み方で扱えるようにするため。
 /// API ごとには書かず、ここで入口の全体に付ける。開発中も、本番と同じ形にする。
 /// 設計は server-architecture.md にある。
@@ -20,7 +20,8 @@ public static class ErrorHandling
     {
         services.AddProblemDetails();
         services.AddExceptionHandler<UnexpectedErrorHandler>();
-        // 要求の JSON を読めなかったときは、本番でも例外にして、上の部品で 400 の返事にする（既定では、本番は中身のない 400）
+        // 要求の JSON を読めなかったときは、本番でも例外にして、UseExceptionHandler で 400 の返事にする
+        // ・既定では、本番は本文のない 400 を返す
         services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
         return services;
     }
@@ -29,11 +30,12 @@ public static class ErrorHandling
     {
         app.UseExceptionHandler(new ExceptionHandlerOptions
         {
-            // 壊れた要求と、ほかの操作との重なりは、サーバーの不具合ではないので、エラーとしてログに出さない
+            // 壊れた要求と、ほかの要求との重なりは、エラーとしてログに出さない
+            // ・サーバーの不具合ではない
             SuppressDiagnosticsCallback = c => c.Exception is BadHttpRequestException || CommonErrors.FromException(c.Exception) is not null,
         });
 
-        // 中身のないまま返ろうとしたエラーに、中身を付ける。ログインの要る API を、ログインせずに呼んだときの 401 など
+        // 本文のないまま返ろうとしたエラーに、Problem Details の本文を付ける。ログインの要る API を、ログインせずに呼んだときの 401 など
         app.UseStatusCodePages(async context =>
         {
             var http = context.HttpContext;
@@ -69,7 +71,8 @@ public static class ErrorHandling
                 return true;
             }
 
-            // ほかの操作との重なりのような、ふつうのエラーとして返す例外。トランザクションはもう取り消されている
+            // ほかの要求との重なりのような、ServiceError として返す例外は、そのエラーの返事にする
+            // ・トランザクションはもう取り消されている
             if (CommonErrors.FromException(exception) is { } known)
             {
                 await ErrorResponse.From(ServiceResult.Failed(known)).ExecuteAsync(http);

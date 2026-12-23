@@ -48,7 +48,8 @@ $lines = foreach ($line in [System.IO.File]::ReadAllLines($example)) {
     $line
 }
 
-# compose と Frost.Web.Bff が読むので、BOM なしの UTF-8、改行は LF で書く
+# BOM なしの UTF-8、改行は LF で書く
+# ・compose と Frost.Web.Bff が読む
 $utf8 = New-Object System.Text.UTF8Encoding $false
 [System.IO.File]::WriteAllText($envFile, (($lines -join "`n") + "`n"), $utf8)
 

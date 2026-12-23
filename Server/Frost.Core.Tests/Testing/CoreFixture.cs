@@ -20,7 +20,7 @@ public class CoreCollection : ICollectionFixture<CoreFixture>
 }
 
 /// <summary>
-/// Core のサービスを、入口を通さずに呼ぶための部品。アプリと同じく AddFrostCore で組み立て、次の 2 つだけを差し替える。
+/// Frost.Core のサービスを、入口を通さずに呼ぶためのクラス。アプリと同じく AddFrostCore で組み立て、次の 2 つだけを差し替える。
 /// - データベース: テスト専用のデータベース。テストを始めるたびに作り直す
 /// - メールの送信: 送らずにためておく（CapturingEmailSender）
 /// 1 つの要求と同じく、1 回の操作ごとに Scope を作り、その中のサービスを使う。

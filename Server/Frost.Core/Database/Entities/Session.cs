@@ -20,6 +20,6 @@ public class Session
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset ExpiresAt { get; set; }
 
-    /// <summary>最後に期限を延ばした時刻。毎回は書き込まないよう、ここから一定の時間がたったときだけ延ばす。</summary>
+    /// <summary>最後に期限を延ばした時刻。毎回は書き込まないよう、ここから SessionLogic.RefreshInterval（1 時間）がたったときだけ延ばす。</summary>
     public DateTimeOffset RefreshedAt { get; set; }
 }

@@ -57,7 +57,8 @@ public class RowVersionTests(CoreFixture core)
         var user = await db.Users.SingleAsync(u => u.UserName == userName);
         user.Bio = "first";
         await db.SaveChangesAsync();
-        // 保存すると版が変わるが、EF Core が新しい版を読み直しているので、次の保存も通る
+        // 続けて保存しても通る
+        // ・保存すると版が変わるが、EF Core が新しい版を読み直している
         user.Bio = "second";
         await db.SaveChangesAsync();
     }

@@ -11,7 +11,7 @@ namespace Frost.Core;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Core の部品を登録する。ログイン状態を要求から読み取る部分（Cookie など）は入口ごとに違うので、入口の側に書く。
+    /// Frost.Core のサービス、共通の仕組み、ロジック、設定、メールの送信を登録する。ログイン状態を要求から読み取る部分（Cookie など）は入口ごとに違うので、入口の側に書く。
     /// </summary>
     public static IServiceCollection AddFrostCore(this IServiceCollection services, IConfiguration configuration)
     {
@@ -27,7 +27,8 @@ public static class ServiceCollectionExtensions
         services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.Section));
         services.AddTransient<IEmailSender, SmtpEmailSender>();
 
-        // 今の時刻。テストで差し替えられるよう、DateTimeOffset.UtcNow を直接は使わない
+        // 今の時刻は TimeProvider から読み、DateTimeOffset.UtcNow は直接使わない
+        // ・テストで時刻を差し替えられるようにする
         services.TryAddSingleton(TimeProvider.System);
         // 入口から呼ぶサービスと、要求ごとの共通の仕組み、それらから呼ぶロジック
         services.AddScoped<AccountService>();

@@ -131,7 +131,8 @@ public class AccountServiceTests(CoreFixture core)
 
         Assert.True((await Register(userName, email)).Succeeded);
         Assert.Null(core.Emails.LatestTo(email));
-        // 送り直しも失敗を伝えない。アカウントがあることが分かってしまうため
+        // 送り直しも失敗を伝えない
+        // ・伝えると、アカウントがあることが分かってしまう
         await Resend(email);
 
         core.Emails.SetFailing(email, false);
@@ -254,7 +255,7 @@ public class AccountServiceTests(CoreFixture core)
             s.LoginAsync(userNameOrEmail, password, persistent: false));
     }
 
-    /// <summary>断られ、エラーがその code の 1 つだけであることを確かめる。</summary>
+    /// <summary>検証を通らず、エラーがその code の 1 つだけであることを確かめる。</summary>
     private static void AssertError(ServiceResult result, string code)
     {
         Assert.False(result.Succeeded);

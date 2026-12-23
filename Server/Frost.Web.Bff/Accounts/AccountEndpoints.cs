@@ -14,7 +14,7 @@ public record MeResponse(Guid Id, string UserName, string? DisplayName, string? 
 /// <summary>
 /// アカウントの入口。処理の中身は Frost.Core の AccountService にある。
 /// エラーは ErrorResponse で、Problem Details の errors の一覧にして返す。
-/// 設計は account.md にある。
+/// 設計は account.md、email-confirmation.md、login.md にある。
 /// </summary>
 public static class AccountEndpoints
 {

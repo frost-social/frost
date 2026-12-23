@@ -49,7 +49,7 @@ public class ErrorHandlingTests(FrostAppFactory factory)
     }
 
     [Fact]
-    public async Task 思いがけない例外は_500_の_internal_error_で_例外の中身を返さない()
+    public async Task 予期しない例外は_500_の_internal_error_で_例外の中身を返さない()
     {
         // データベースにつながらない設定にして、例外を起こす
         var client = factory.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
@@ -69,7 +69,7 @@ public class ErrorHandlingTests(FrostAppFactory factory)
     }
 
     [Fact]
-    public async Task 保存のときにほかの操作との重なりを検出したら_409_の_conflict()
+    public async Task 保存のときにほかの要求との重なりを検出したら_409_の_conflict()
     {
         var user = await RegisterConfirmed();
         // 保存の途中で、行の版が食い違ったことにする

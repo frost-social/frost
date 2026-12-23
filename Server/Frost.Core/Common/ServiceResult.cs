@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Frost.Core.Common;
 
 /// <summary>
-/// サービスが断ったときのエラー 1 つ。
+/// サービスが検証を通らなかったときのエラー 1 つ。
 /// Code は画面が表示を変えるための種類、Message は英語の文。日本語の文は画面が Code を見て用意する。
 /// Field は入力欄のエラーのときだけ、Details はエラーについての値（文字数の上限など）が要るときだけ付ける。
 /// Message と Details には、利用者に見せてよいことだけを入れる。入力された内容や秘密の値は入れない。
@@ -16,8 +16,8 @@ public record ServiceError(
     IReadOnlyDictionary<string, object>? Details = null);
 
 /// <summary>
-/// サービスの結果。成功か、断ったときのエラーの一覧を持つ。
-/// 断ることはふつうの結果なので、例外にしない。例外は、思いがけない失敗だけに使う。
+/// サービスの結果。成功か、検証を通らなかったときのエラーの一覧を持つ。
+/// 検証を通らないことは予期した結果なので、例外にせず、戻り値で返す。更新の中で確かめ直して通らなかったときも同じ。例外は、予期しない失敗だけに使う。
 /// </summary>
 public class ServiceResult
 {
@@ -28,7 +28,7 @@ public class ServiceResult
         Errors = errors;
     }
 
-    /// <summary>断ったときのエラー。2 つ以上並ぶのは、入力のエラーをまとめて返すときだけ。</summary>
+    /// <summary>検証を通らなかったときのエラー。2 つ以上並ぶのは、入力のエラーをまとめて返すときだけ。</summary>
     public IReadOnlyList<ServiceError> Errors { get; }
 
     public bool Succeeded => Errors.Count == 0;
@@ -36,7 +36,7 @@ public class ServiceResult
     public static ServiceResult Failed(params IReadOnlyList<ServiceError> errors)
     {
         if (errors.Count == 0)
-            throw new ArgumentException("断るときは、エラーを 1 つ以上渡す。", nameof(errors));
+            throw new ArgumentException("検証を通らない結果には、エラーを 1 つ以上渡す。", nameof(errors));
         return new ServiceResult(errors);
     }
 }
@@ -51,8 +51,8 @@ public sealed class ServiceResult<T> : ServiceResult
         this.value = value;
     }
 
-    /// <summary>成功したときの値。断ったときに読むと例外になる。</summary>
-    public T Value => Succeeded ? value! : throw new InvalidOperationException("断った結果には、値がない。");
+    /// <summary>成功したときの値。検証を通らなかったときに読むと例外になる。</summary>
+    public T Value => Succeeded ? value! : throw new InvalidOperationException("検証を通らなかった結果には、値がない。");
 
     public static ServiceResult<T> Ok(T value)
     {
@@ -62,7 +62,7 @@ public sealed class ServiceResult<T> : ServiceResult
     public static new ServiceResult<T> Failed(params IReadOnlyList<ServiceError> errors)
     {
         if (errors.Count == 0)
-            throw new ArgumentException("断るときは、エラーを 1 つ以上渡す。", nameof(errors));
+            throw new ArgumentException("検証を通らない結果には、エラーを 1 つ以上渡す。", nameof(errors));
         return new ServiceResult<T>(default, errors);
     }
 }
@@ -71,20 +71,20 @@ public sealed class ServiceResult<T> : ServiceResult
 public static class CommonErrors
 {
     /// <summary>
-    /// 検証してから更新するまでのあいだに、ほかの操作が同じデータを書き換えていた。利用者がやり直せば通ることが多い。
+    /// 検証してから更新するまでのあいだに、ほかの要求が同じデータを書き換えていた。利用者がやり直せば通ることが多い。
     /// </summary>
     public static readonly ServiceError Conflict =
         new("conflict", "The data was changed by another operation. Please try again.");
 
     /// <summary>
-    /// サービスから出た例外が、ふつうのエラーとして返すものなら、そのエラーを返す。思いがけない失敗なら null。
-    /// 入口は、例外を受け取ったら、これで直せるかを見る。どの例外をどう扱うかを、入口がデータベースの部品を知らずに済むようにするため。
+    /// サービスから出た例外が、ServiceError として返すものなら、そのエラーを返す。予期しない失敗なら null。
+    /// 入口は、例外を受け取ったら、これで直せるかを見る。どの例外をどう扱うかを、入口が EF Core の例外の型を知らずに済むようにするため。
     /// </summary>
     public static ServiceError? FromException(Exception exception)
     {
         return exception switch
         {
-            // 読んでから保存するまでのあいだに、ほかの操作が同じ行を書き換えていた（行の版の食い違い）
+            // 読んでから保存するまでのあいだに、ほかの要求が同じ行を書き換えていた（行の版の食い違い）
             DbUpdateConcurrencyException => Conflict,
             _ => null,
         };

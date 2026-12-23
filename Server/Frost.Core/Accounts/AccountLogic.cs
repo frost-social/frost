@@ -20,7 +20,7 @@ internal record Registered(User User, string Token);
 internal record LoginValidation(User User, string? NewPasswordHash);
 
 /// <summary>
-/// アカウントの処理の中身。入口からは呼ばず、AccountService から呼ぶ。
+/// アカウントの処理の中身。入口からは呼ばない。
 /// 設計は account.md、email-confirmation.md、login.md にある。
 /// </summary>
 public class AccountLogic(
@@ -35,7 +35,7 @@ public class AccountLogic(
 
     /// <summary>
     /// 登録の入力を確かめる。形のエラーと重複を、入力欄ごとにすべて集めて返す。
-    /// エラーがなければ、パスワードのハッシュまで作る。重い計算を、トランザクションの外で済ませるため。
+    /// エラーがなければ、パスワードのハッシュまで作る。時間のかかるハッシュの計算を、トランザクションの外で済ませるため。
     /// </summary>
     internal async Task<ServiceResult<RegisterInput>> ValidateRegisterAsync(
         string? userName, string? email, string? password, CancellationToken ct)
@@ -78,7 +78,8 @@ public class AccountLogic(
             CreatedAt = now,
         };
         db.Users.Add(user);
-        // 最初の失敗のときに作ると、同時に失敗したときに 2 つ作ろうとしてぶつかるので、登録のときに作る
+        // LoginLockouts は登録のときに作る
+        // ・最初の失敗のときに作ると、同時に失敗したときに 2 つ作ろうとしてぶつかる
         db.LoginLockouts.Add(new LoginLockout { User = user });
         var token = AddConfirmation(user, now);
 
@@ -125,7 +126,7 @@ public class AccountLogic(
 
     /// <summary>
     /// 確認のメールを送り直す相手を探す。いないか、もう確認済みなら null。
-    /// アカウントがあるかどうかを明かさないため、相手がいなくても断らない。
+    /// アカウントがあるかどうかを明かさないため、相手がいなくても、検証を通らないことにはしない。
     /// </summary>
     internal async Task<User?> FindUnconfirmedUserAsync(string? email, CancellationToken ct)
     {
@@ -161,19 +162,21 @@ public class AccountLogic(
 
     /// <summary>
     /// ユーザー名かメールアドレス、パスワードで、ログインしてよいかを確かめる。
-    /// パスワードが違えば、断る前に失敗の回数を数える（RecordFailedLoginAsync）。そのほかは、データベースを更新しない。
+    /// パスワードが違えば、検証を通らない結果を返す前に、失敗の回数を数える（RecordFailedLoginAsync）。そのほかは、データベースを更新しない。
     /// ユーザーがいるかどうかを、かかる時間で明かさないよう、いないときもハッシュの計算をする。
     /// パスワードが正しいと分かるまで、メールアドレスを確認したかどうかは明かさない。
     /// </summary>
     internal async Task<ServiceResult<LoginValidation>> ValidateLoginAsync(
         string? userNameOrEmail, string? password, CancellationToken ct)
     {
-        // とても長いパスワードでハッシュの計算に時間をかけさせないよう、計算の前に長さを確かめる
+        // ハッシュの計算の前に、パスワードの長さを確かめる
+        // ・上限（PasswordMaxLength）より長いパスワードで、計算に時間をかけさせない
         if (string.IsNullOrWhiteSpace(userNameOrEmail) || string.IsNullOrEmpty(password)
             || TextUtility.CountCodePoints(password) > AccountRules.PasswordMaxLength)
             return ServiceResult<LoginValidation>.Failed(InvalidCredentials);
 
-        // ユーザー名に @ は使えないので、@ を含めばメールアドレスとして探す
+        // @ を含めば、メールアドレスとして探す
+        // ・ユーザー名に @ は使えない
         var key = AccountRules.Normalize(userNameOrEmail.Trim());
         var user = key.Contains('@')
             ? await db.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == key, ct)
@@ -228,7 +231,7 @@ public class AccountLogic(
 
     /// <summary>
     /// ログインの失敗を数え、決まりの回数に届いたらロックする。返すエラーは、ロックしたら locked_out、そうでなければ invalid_credentials。
-    /// 断る検証の中で、トランザクションの外から呼ぶので、途中で切れないよう 1 つの SQL で書く。
+    /// パスワードが違うと分かった検証の中で、トランザクションの外から呼ぶので、途中で切れないよう 1 つの SQL で書く。
     /// 同時に何度も失敗しても数え漏れないよう、読んで足すのではなく、データベースの中で 1 を足す。
     /// 検証の後に、ほかの要求の失敗でロックされていたら、数えずに locked_out を返す。
     /// </summary>
@@ -237,7 +240,8 @@ public class AccountLogic(
         var now = time.GetUtcNow();
         var lockUntil = now + AccountRules.LockoutDuration;
         var max = AccountRules.MaxFailedLogins;
-        // ロックしたときだけ、回数を 0 に戻す。そのため、書き換えた後の回数が 0 なら、この失敗でロックしたと分かる
+        // ロックしたときだけ、回数を 0 に戻す
+        // ・書き換えた後の回数が 0 なら、この失敗でロックしたと分かる
         var counts = await db.Database.SqlQuery<int>($"""
             UPDATE login_lockouts
             SET failed_count = CASE WHEN failed_count + 1 >= {max} THEN 0 ELSE failed_count + 1 END,
@@ -284,7 +288,8 @@ public class AccountLogic(
         }
         catch (Exception e)
         {
-            // メールのサーバーが返すエラーの文には、宛先が入ることがある。ログに残さないよう、例外はそのまま渡さず、宛先を伏せる
+            // 例外はそのまま渡さず、エラーの文の宛先を伏せてログに残す
+            // ・メールのサーバーが返すエラーの文には、宛先が入ることがある
             logger.LogError("確認のメールを送れませんでした。ユーザー: {UserId}、エラー: {ErrorType} {ErrorMessage}",
                 user.Id, e.GetType().Name, e.Message.Replace(user.Email, "(宛先)", StringComparison.OrdinalIgnoreCase));
         }
@@ -310,7 +315,8 @@ public class AccountLogic(
         new("duplicate", "This email address is already registered.", "email");
     private static readonly ServiceError InvalidToken =
         new("invalid_token", "The link is invalid or has expired.");
-    // ユーザーがいないときも、パスワードが違うときも同じにする。アカウントがあるかどうかを明かさないため
+    // ユーザーがいないときも、パスワードが違うときも、同じエラーにする
+    // ・アカウントがあるかどうかを明かさない
     private static readonly ServiceError InvalidCredentials =
         new("invalid_credentials", "The user name, email address, or password is incorrect.");
     private static readonly ServiceError LockedOut =
