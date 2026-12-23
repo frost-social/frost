@@ -255,7 +255,7 @@ public class AccountServiceTests(CoreFixture core)
             s.LoginAsync(userNameOrEmail, password, persistent: false));
     }
 
-    /// <summary>断られ、エラーがその code の 1 つだけであることを確かめる。</summary>
+    /// <summary>検証を通らず、エラーがその code の 1 つだけであることを確かめる。</summary>
     private static void AssertError(ServiceResult result, string code)
     {
         Assert.False(result.Succeeded);

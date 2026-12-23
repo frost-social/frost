@@ -30,7 +30,7 @@ public static class ErrorResponse
         ["locked_out"] = StatusCodes.Status429TooManyRequests,
     };
 
-    /// <summary>サービスが断った結果を返事にする。状態コードは、code ごとの表で決める。</summary>
+    /// <summary>検証を通らなかったサービスの結果を返事にする。状態コードは、code ごとの表で決める。</summary>
     public static ProblemHttpResult From(ServiceResult result)
     {
         if (result.Succeeded)

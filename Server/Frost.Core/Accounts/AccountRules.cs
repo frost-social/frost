@@ -22,7 +22,7 @@ public static class AccountRules
     public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// 使わせないユーザー名。小文字で書く。運営や Frost の画面と取り違えられる名前で、完全に同じときだけ断る。
+    /// 使わせないユーザー名。小文字で書く。運営や Frost の画面と取り違えられる名前で、完全に同じときだけ、検証を通らないようにする。
     /// 足しても、すでに登録されている名前はそのまま使える。
     /// </summary>
     private static readonly HashSet<string> ReservedUserNames =

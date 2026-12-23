@@ -6,7 +6,7 @@ namespace Frost.Core.Accounts;
 
 /// <summary>
 /// アカウントの登録、メールアドレスの確認、ログイン、ログアウト。入口から呼ぶ。
-/// ここでは、ロジックを呼ぶ、結果を次に渡す、トランザクションをはって確定する、だけを行う。分かれ道は、断られたら返すことだけ。処理の中身は AccountLogic にある。
+/// ここでは、ロジックを呼ぶ、結果を次に渡す、トランザクションをはって確定する、だけを行う。分かれ道は、検証を通らなかったら返すことだけ。処理の中身は AccountLogic にある。
 /// 返しうるエラーの code は、メソッドごとに書く。
 /// 設計は account.md、email-confirmation.md、login.md にある。
 /// </summary>
@@ -101,7 +101,7 @@ public class AccountService(FrostDbContext db, AccountLogic accounts, SessionLog
     }
 
     /// <summary>
-    /// ログアウトする。トークンのセッションを消す。なければ何もしない。断ることがないので、結果は返さない。
+    /// ログアウトする。トークンのセッションを消す。なければ何もしない。検証がなく、いつも成功するので、結果は返さない。
     /// トークンを要求のどこから読むか（Cookie など）は、入口の側で決める。
     /// </summary>
     public async Task LogoutAsync(string? token, CancellationToken ct = default)
