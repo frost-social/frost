@@ -35,7 +35,7 @@ public class AccountLogic(
 
     /// <summary>
     /// 登録の入力を確かめる。形のエラーと重複を、入力欄ごとにすべて集めて返す。
-    /// エラーがなければ、パスワードのハッシュまで作る。重い計算を、トランザクションの外で済ませるため。
+    /// エラーがなければ、パスワードのハッシュまで作る。時間のかかるハッシュの計算を、トランザクションの外で済ませるため。
     /// </summary>
     internal async Task<ServiceResult<RegisterInput>> ValidateRegisterAsync(
         string? userName, string? email, string? password, CancellationToken ct)
@@ -170,7 +170,7 @@ public class AccountLogic(
         string? userNameOrEmail, string? password, CancellationToken ct)
     {
         // ハッシュの計算の前に、パスワードの長さを確かめる
-        // ・とても長いパスワードで、計算に時間をかけさせない
+        // ・上限（PasswordMaxLength）より長いパスワードで、計算に時間をかけさせない
         if (string.IsNullOrWhiteSpace(userNameOrEmail) || string.IsNullOrEmpty(password)
             || TextUtility.CountCodePoints(password) > AccountRules.PasswordMaxLength)
             return ServiceResult<LoginValidation>.Failed(InvalidCredentials);

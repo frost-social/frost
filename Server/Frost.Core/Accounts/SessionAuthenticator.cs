@@ -14,7 +14,7 @@ public class SessionAuthenticator(FrostDbContext db, SessionLogic sessions)
 {
     /// <summary>
     /// トークンのセッションを探す。なければ、または期限が切れていれば null。
-    /// 前に延ばしてから一定の時間がたっていれば、期限を延ばし、Extended を true にして返す。
+    /// 前に延ばしてから SessionLogic.RefreshInterval（1 時間）がたっていれば、期限を延ばし、Extended を true にして返す。
     /// ほとんどの要求では何も書き換えないので、延ばすときだけトランザクションをはる。
     /// </summary>
     public async Task<(Session? Session, bool Extended)> AuthenticateAsync(string? token, CancellationToken ct = default)

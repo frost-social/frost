@@ -17,7 +17,7 @@ public record ServiceError(
 
 /// <summary>
 /// サービスの結果。成功か、検証を通らなかったときのエラーの一覧を持つ。
-/// 検証を通らないことはふつうの結果なので、例外にしない。更新の中で確かめ直して通らなかったときも同じ。例外は、思いがけない失敗だけに使う。
+/// 検証を通らないことは予期した結果なので、例外にせず、戻り値で返す。更新の中で確かめ直して通らなかったときも同じ。例外は、予期しない失敗だけに使う。
 /// </summary>
 public class ServiceResult
 {
@@ -71,20 +71,20 @@ public sealed class ServiceResult<T> : ServiceResult
 public static class CommonErrors
 {
     /// <summary>
-    /// 検証してから更新するまでのあいだに、ほかの操作が同じデータを書き換えていた。利用者がやり直せば通ることが多い。
+    /// 検証してから更新するまでのあいだに、ほかの要求が同じデータを書き換えていた。利用者がやり直せば通ることが多い。
     /// </summary>
     public static readonly ServiceError Conflict =
         new("conflict", "The data was changed by another operation. Please try again.");
 
     /// <summary>
-    /// サービスから出た例外が、ふつうのエラーとして返すものなら、そのエラーを返す。思いがけない失敗なら null。
-    /// 入口は、例外を受け取ったら、これで直せるかを見る。どの例外をどう扱うかを、入口がデータベースの部品を知らずに済むようにするため。
+    /// サービスから出た例外が、ServiceError として返すものなら、そのエラーを返す。予期しない失敗なら null。
+    /// 入口は、例外を受け取ったら、これで直せるかを見る。どの例外をどう扱うかを、入口が EF Core の例外の型を知らずに済むようにするため。
     /// </summary>
     public static ServiceError? FromException(Exception exception)
     {
         return exception switch
         {
-            // 読んでから保存するまでのあいだに、ほかの操作が同じ行を書き換えていた（行の版の食い違い）
+            // 読んでから保存するまでのあいだに、ほかの要求が同じ行を書き換えていた（行の版の食い違い）
             DbUpdateConcurrencyException => Conflict,
             _ => null,
         };

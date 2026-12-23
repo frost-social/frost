@@ -63,7 +63,7 @@ public class SessionAuthenticatorTests(CoreFixture core)
         var saved = await core.Run<FrostDbContext, Session>(db => db.Sessions.SingleAsync(s => s.UserId == userId));
         Assert.Equal(session.ExpiresAt, saved.ExpiresAt, TimeSpan.FromMilliseconds(1));
         // 次は延ばさない
-        // ・延ばしたばかりで、一定の時間がたっていない
+        // ・延ばしたばかりで、RefreshInterval（1 時間）がたっていない
         Assert.False((await Find(token)).Extended);
     }
 

@@ -19,7 +19,7 @@ public record ErrorItem(
 public static class ErrorResponse
 {
     /// <summary>
-    /// code ごとの状態コード。表にないもの（入力や要求が正しくないエラー）は 400 にする。
+    /// code ごとの状態コード。ここにない code（入力や要求が正しくないエラー）は 400 にする。
     /// 400 でない code を Core に足したときは、ここにも足す。
     /// </summary>
     private static readonly Dictionary<string, int> StatusCodesByCode = new()
@@ -30,7 +30,7 @@ public static class ErrorResponse
         ["locked_out"] = StatusCodes.Status429TooManyRequests,
     };
 
-    /// <summary>検証を通らなかったサービスの結果を返事にする。状態コードは、code ごとの表で決める。</summary>
+    /// <summary>検証を通らなかったサービスの結果を返事にする。状態コードは、StatusCodesByCode で決める。</summary>
     public static ProblemHttpResult From(ServiceResult result)
     {
         if (result.Succeeded)

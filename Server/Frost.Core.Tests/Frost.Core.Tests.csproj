@@ -19,7 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- テストのデータベースの設定を .env から読む部品（AddIniFile）と、URL を読む部品（QueryHelpers）を使うため -->
+    <!-- テストのデータベースの設定を .env から読む AddIniFile と、URL を読む QueryHelpersを使うため -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 

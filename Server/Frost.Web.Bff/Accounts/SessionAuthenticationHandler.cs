@@ -9,7 +9,7 @@ namespace Frost.Web.Bff.Accounts;
 /// <summary>
 /// Cookie（frost_session）のトークンで、ログイン中のユーザーを確かめる。
 /// セッションそのものは Frost.Core の SessionAuthenticator が扱い、ここでは Cookie を読み、期限が延びたら渡し直すことだけをする。
-/// ASP.NET Core の認証の部品として組み込むので、RequireAuthorization がそのまま使える。
+/// ASP.NET Core の認証ハンドラー（AuthenticationHandler）として組み込むので、RequireAuthorization がそのまま使える。
 /// 設計は login.md にある。
 /// </summary>
 public class SessionAuthenticationHandler(

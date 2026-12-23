@@ -11,7 +11,7 @@ namespace Frost.Core;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Core の部品を登録する。ログイン状態を要求から読み取る部分（Cookie など）は入口ごとに違うので、入口の側に書く。
+    /// Frost.Core のサービス、共通の仕組み、ロジック、設定、メールの送信を登録する。ログイン状態を要求から読み取る部分（Cookie など）は入口ごとに違うので、入口の側に書く。
     /// </summary>
     public static IServiceCollection AddFrostCore(this IServiceCollection services, IConfiguration configuration)
     {
