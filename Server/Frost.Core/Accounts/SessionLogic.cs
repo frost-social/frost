@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Frost.Core.Accounts;
 
 /// <summary>
-/// ログイン状態（セッション）の処理の中身。入口からは呼ばず、サービスから呼ぶ。
+/// ログイン状態（セッション）の処理の中身。入口からは呼ばない。
 /// 設計は login.md にある。
 /// </summary>
 public class SessionLogic(FrostDbContext db, TimeProvider time)

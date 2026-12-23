@@ -20,7 +20,7 @@ internal record Registered(User User, string Token);
 internal record LoginValidation(User User, string? NewPasswordHash);
 
 /// <summary>
-/// アカウントの処理の中身。入口からは呼ばず、AccountService から呼ぶ。
+/// アカウントの処理の中身。入口からは呼ばない。
 /// 設計は account.md、email-confirmation.md、login.md にある。
 /// </summary>
 public class AccountLogic(

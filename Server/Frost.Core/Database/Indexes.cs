@@ -19,7 +19,8 @@ public static class Indexes
         b.Entity<EmailConfirmation>().HasIndex(c => c.TokenHash).IsUnique();
         b.Entity<EmailConfirmation>().HasIndex(c => c.UserId);
 
-        // sessions: 要求のたびにトークンで探す。ユーザーの全部のセッションを消すときはユーザーで探す
+        // sessions: 要求のたびにトークンで探す。ユーザーでも探せるようにする
+        // ・users の行を消すとき、外部キーの確かめで、そのユーザーのセッションを探す
         b.Entity<Session>().HasIndex(s => s.TokenHash).IsUnique();
         b.Entity<Session>().HasIndex(s => s.UserId);
     }
