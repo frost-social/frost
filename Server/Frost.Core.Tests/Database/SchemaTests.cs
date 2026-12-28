@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Frost.Core.Tests.Database;
 
 /// <summary>
-/// Frost.Core/Database/schema.sql が、EF Core のモデルから書き出したテーブルの形と一致するかを確かめる。
+/// Frost.Core/Database/schema.sql が、EF Core のモデルから作ったテーブルの定義（CREATE TABLE の SQL）と一致するかを確かめる。
 /// テーブルの定義を変えたら、環境変数 FROST_UPDATE_SCHEMA=1 を付けてテストを動かすと、schema.sql を書き直す。
 /// </summary>
 public class SchemaTests
@@ -32,7 +32,7 @@ public class SchemaTests
     private static string GenerateSchema()
     {
         // データベースにはつながない
-        // ・テーブルの形を書き出すだけで、データベースは要らない
+        // ・EF Core のモデルから CREATE TABLE の SQL を作るだけで、データベースは要らない
         var builder = new DbContextOptionsBuilder<FrostDbContext>();
         FrostDbContext.Configure(builder, "Host=localhost");
         using var db = new FrostDbContext(builder.Options);
@@ -40,7 +40,7 @@ public class SchemaTests
         var script = db.Database.GenerateCreateScript().ReplaceLineEndings("\n").Trim();
         return $"""
             -- このファイルは自動で作られる。手で書き換えない。
-            -- EF Core のモデル（Server/Frost.Core）から書き出した、すべてのテーブルの形。
+            -- EF Core のモデル（Server/Frost.Core）から作った、すべてのテーブルの定義。
             -- 書き直し方は README.md の「テスト」を見る。
 
             {script}
