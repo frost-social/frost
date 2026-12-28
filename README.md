@@ -10,7 +10,7 @@ A software of social media.
 
 ### 要るもの
 
-- .NET SDK 10
+- .NET SDK 10.0.4xx（`global.json` で決めている）
 - Node.js 24 以上
 - Docker（PostgreSQL と Mailpit を動かす）
 
