@@ -4,8 +4,8 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace Frost.Core.Database.Entities;
 
 /// <summary>
-/// ログインに続けて失敗した回数と、ロック（login_lockouts テーブル）。1 人のユーザーに 1 行で、登録のときに users と一緒に作る。
-/// 本人でない人がログインに失敗しても書き換わるので、users とは別のテーブルにする。本人の更新とぶつからないようにするため。
+/// ログインに続けて失敗した回数と、ログインのロックが解ける時刻（login_lockouts テーブル）。1 人のユーザーに 1 行で、登録のときに users と一緒に作る。
+/// 本人でない人がログインに失敗しても書き換わるので、users とは別のテーブルにする。本人がプロフィールなどを変える更新で、行の版の食い違いが起きないようにするため。
 /// 設計は login.md にある。
 /// </summary>
 public class LoginLockout

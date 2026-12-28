@@ -20,7 +20,7 @@ internal record Registered(User User, string Token);
 internal record LoginValidation(User User, string? NewPasswordHash);
 
 /// <summary>
-/// アカウントの処理の中身。入口からは呼ばない。
+/// アカウントの登録、メールアドレスの確認、ログインの、検証と更新を書くロジック。入口からは呼ばない。
 /// 設計は account.md、email-confirmation.md、login.md にある。
 /// </summary>
 public class AccountLogic(
@@ -34,7 +34,7 @@ public class AccountLogic(
     private static readonly TimeSpan EmailSendTimeout = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// 登録の入力を確かめる。形のエラーと重複を、入力欄ごとにすべて集めて返す。
+    /// 登録の入力を確かめる。入力の決まり（AccountRules.Validate）に合わないエラーと、重複を、入力欄ごとにすべて集めて返す。
     /// エラーがなければ、パスワードのハッシュまで作る。時間のかかるハッシュの計算を、トランザクションの外で済ませるため。
     /// </summary>
     internal async Task<ServiceResult<RegisterInput>> ValidateRegisterAsync(
@@ -62,7 +62,7 @@ public class AccountLogic(
 
     /// <summary>
     /// ユーザーと確認のトークンを保存し、ユーザーと、メールで渡すトークンを返す。
-    /// 検証と保存のあいだに同じ名前で登録されていたら、検証と同じエラーを返す。
+    /// 検証と保存のあいだに、ほかの要求が同じユーザー名かメールアドレスで登録していたら、検証と同じ duplicate のエラーを返す。
     /// </summary>
     internal async Task<ServiceResult<Registered>> RegisterAsync(
         RegisterInput input, CancellationToken ct)
@@ -78,8 +78,8 @@ public class AccountLogic(
             CreatedAt = now,
         };
         db.Users.Add(user);
-        // LoginLockouts は登録のときに作る
-        // ・最初の失敗のときに作ると、同時に失敗したときに 2 つ作ろうとしてぶつかる
+        // login_lockouts の行は、登録のときに users の行と一緒に作る
+        // ・最初の失敗のときに作ると、同時に失敗した 2 つの要求が同じ行を作ろうとして、主キーの重複でエラーになる
         db.LoginLockouts.Add(new LoginLockout { User = user });
         var token = AddConfirmation(user, now);
 
@@ -112,9 +112,9 @@ public class AccountLogic(
     }
 
     /// <summary>
-    /// メールアドレスを確認済みにする。検証の後に、送り直しでトークンが消されていたら invalid_token。
+    /// メールアドレスを確認済みにする。検証の後に、送り直しでトークンが消されていたら、invalid_token を返す。
     /// リンクをもう一度開いてもエラーにならないよう、使ったトークンは消さず、期限まで残す。
-    /// 同じリンクを同時に開いても、どちらも成功するよう、行の版は比べずに、データベースの中で確認済みにする。
+    /// 同じリンクを同時に開いても、どちらも成功するよう、行の版は比べずに、ExecuteUpdateAsync で確認済みにする。
     /// </summary>
     internal async Task<ServiceResult> ConfirmEmailAsync(EmailConfirmation confirmation, CancellationToken ct)
     {
@@ -126,7 +126,7 @@ public class AccountLogic(
 
     /// <summary>
     /// 確認のメールを送り直す相手を探す。いないか、もう確認済みなら null。
-    /// アカウントがあるかどうかを明かさないため、相手がいなくても、検証を通らないことにはしない。
+    /// アカウントがあるかどうかを明かさないため、相手がいなくてもエラーにせず、null を返す。
     /// </summary>
     internal async Task<User?> FindUnconfirmedUserAsync(string? email, CancellationToken ct)
     {
@@ -141,7 +141,7 @@ public class AccountLogic(
     /// <summary>
     /// 前の確認のトークンを消し、新しいものを保存して、メールで渡すトークンを返す。
     /// 送り直す相手がいないか、検証の後に確認が済んでいたら、何もせずに null を返す。
-    /// 同時に送り直されても、削除と追加が重ならないよう、ユーザーの行をロックしてから行う。トランザクションの中で呼ぶ。
+    /// 同時に送り直されても、前のトークンの削除と新しいトークンの追加が入れ違わないよう、users の行を FOR UPDATE でロックしてから行う。トランザクションの中で呼ぶ。
     /// </summary>
     internal async Task<string?> ReplaceConfirmationAsync(User? user, CancellationToken ct)
     {
@@ -162,7 +162,7 @@ public class AccountLogic(
 
     /// <summary>
     /// ユーザー名かメールアドレス、パスワードで、ログインしてよいかを確かめる。
-    /// パスワードが違えば、検証を通らない結果を返す前に、失敗の回数を数える（RecordFailedLoginAsync）。そのほかは、データベースを更新しない。
+    /// パスワードが違えば、検証を通らない結果を返す前に、失敗の回数を数える（RecordFailedLoginAsync）。パスワードが違うとき以外は、データベースを更新しない。
     /// ユーザーがいるかどうかを、かかる時間で明かさないよう、いないときもハッシュの計算をする。
     /// パスワードが正しいと分かるまで、メールアドレスを確認したかどうかは明かさない。
     /// </summary>
@@ -206,8 +206,8 @@ public class AccountLogic(
     }
 
     /// <summary>
-    /// ログインに成功したことを保存する。失敗の回数を 0 に戻し、要ればパスワードのハッシュを書き換える。
-    /// 検証の後に、ほかの要求の失敗でロックされていたら、何も書き換えずに locked_out を返す。
+    /// ログインに成功したことを保存する。失敗の回数を 0 に戻す。前の回数で保存したハッシュだったときは、今の回数で作り直したハッシュに書き換える。
+    /// 検証の後に、ほかの要求のログインの失敗でロックされていたら、何も書き換えずに locked_out を返す。
     /// </summary>
     internal async Task<ServiceResult> RecordLoginAsync(LoginValidation login, CancellationToken ct)
     {
@@ -230,10 +230,10 @@ public class AccountLogic(
     }
 
     /// <summary>
-    /// ログインの失敗を数え、決まりの回数に届いたらロックする。返すエラーは、ロックしたら locked_out、そうでなければ invalid_credentials。
-    /// パスワードが違うと分かった検証の中で、トランザクションの外から呼ぶので、途中で切れないよう 1 つの SQL で書く。
+    /// ログインの失敗を数え、MaxFailedLogins（5 回）に届いたら、ログインをロックする。返すエラーは、ロックしたら locked_out、そうでなければ invalid_credentials。
+    /// パスワードが違うと分かった検証の中で、トランザクションの外から呼ぶので、回数を足すこととロックすることの片方だけが保存されないよう、1 つの SQL で書く。
     /// 同時に何度も失敗しても数え漏れないよう、読んで足すのではなく、データベースの中で 1 を足す。
-    /// 検証の後に、ほかの要求の失敗でロックされていたら、数えずに locked_out を返す。
+    /// 検証の後に、ほかの要求のログインの失敗でロックされていたら、数えずに locked_out を返す。
     /// </summary>
     private async Task<ServiceError> RecordFailedLoginAsync(User user, CancellationToken ct)
     {
@@ -260,7 +260,7 @@ public class AccountLogic(
     /// <summary>
     /// 確認のメールを送る。送れなくても例外は投げず、ログに残す。登録は済んでいて、後から送り直せるため。
     /// 利用者の接続が切れても送信をやめないよう、要求の CancellationToken は受け取らない。
-    /// 取り消せないので、トランザクションを確定した後に呼ぶ。送る相手かトークンが null なら、何もしない。
+    /// メールの送信は取り消せないので、トランザクションを確定した後に呼ぶ。送る相手かトークンが null なら、何もしない。
     /// </summary>
     internal async Task SendConfirmationAsync(User? user, string? token)
     {
@@ -288,7 +288,7 @@ public class AccountLogic(
         }
         catch (Exception e)
         {
-            // 例外はそのまま渡さず、エラーの文の宛先を伏せてログに残す
+            // 例外をそのままロガーに渡さず、例外の型と、宛先を伏せたメッセージだけをログに残す
             // ・メールのサーバーが返すエラーの文には、宛先が入ることがある
             logger.LogError("確認のメールを送れませんでした。ユーザー: {UserId}、エラー: {ErrorType} {ErrorMessage}",
                 user.Id, e.GetType().Name, e.Message.Replace(user.Email, "(宛先)", StringComparison.OrdinalIgnoreCase));

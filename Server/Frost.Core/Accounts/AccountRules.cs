@@ -4,7 +4,7 @@ using Frost.Core.Common;
 namespace Frost.Core.Accounts;
 
 /// <summary>
-/// アカウントの決まり。長さはすべてコードポイントで数える。
+/// アカウントの入力の決まり（長さ、使える文字、使わせないユーザー名）と、確認のトークンの期限、ログインのロックの回数と時間。長さはすべてコードポイントで数える。
 /// 設計は account.md にある。
 /// </summary>
 public static class AccountRules
@@ -22,8 +22,8 @@ public static class AccountRules
     public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// 使わせないユーザー名。小文字で書く。運営や Frost の画面と取り違えられる名前で、完全に同じときだけ、検証を通らないようにする。
-    /// 足しても、すでに登録されている名前はそのまま使える。
+    /// 使わせないユーザー名。小文字で書く。運営や Frost の画面と取り違えられる名前で、小文字にそろえた名前が完全に同じときだけ、reserved のエラーにする。
+    /// 一覧に名前を足しても、すでに登録されている名前はそのまま使える。
     /// </summary>
     private static readonly HashSet<string> ReservedUserNames =
     [
@@ -42,7 +42,7 @@ public static class AccountRules
     }
 
     /// <summary>
-    /// ユーザー名、メールアドレス、パスワードの形を確かめ、エラーをすべて返す。重複は確かめない。
+    /// ユーザー名、メールアドレス、パスワードの長さ、使える文字、メールアドレスの形を確かめ、エラーをすべて返す。重複は確かめない。
     /// Field は入力欄の名前（userName、email、password）。長さのエラーには、上限と下限を Details に付ける。
     /// </summary>
     public static List<ServiceError> Validate(string? userName, string? email, string? password)

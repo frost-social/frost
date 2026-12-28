@@ -10,8 +10,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 if (builder.Environment.IsDevelopment())
 {
-    // 開発中は、リポジトリのルートの .env を、見ないファイルの決まり（ExclusionFilters）を外して、INI ファイルとして読む
-    // ・パスワードを .env の 1 か所にだけ書き、compose と同じ値を使う
+    // 開発環境では、リポジトリのルートの .env を、ExclusionFilters.None を指定して、INI ファイルとして読む
+    // ・パスワードを .env の 1 か所にだけ書き、compose.yaml と同じ値を使う
     // ・.env は KEY=値 の形なので、INI ファイルとして読める
     // ・ファイルを読む PhysicalFileProvider は、既定では . で始まる名前のファイルを見ないので、そのままでは .env が「ない」ことになる
     var repoRoot = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", ".."));

@@ -9,7 +9,7 @@ namespace Frost.Core.Tests.Testing;
 
 /// <summary>
 /// テストで使うデータベース。開発用の PostgreSQL の中に、テスト専用のデータベースを作って使う。
-/// 開発用のデータを汚さないため。接続の設定は、アプリと同じく appsettings.Development.json と .env から読む。
+/// 開発用のデータベース（frost）のデータを変えないため。接続の設定は、アプリと同じく appsettings.Development.json と .env から読む。
 /// Frost.Web.Bff.Tests でも、このファイルをそのまま使う。
 /// </summary>
 public static class TestDatabase
@@ -48,8 +48,8 @@ public static class TestDatabase
 
         var configuration = new ConfigurationBuilder()
             .AddJsonFile(Path.Combine(bffDir, "appsettings.Development.json"), optional: false)
-            // .env を、見ないファイルの決まりを外して読む（Program.cs と同じ）
-            // ・.env は . で始まるので、既定では見ないファイルになる
+            // .env を、ExclusionFilters.None を指定して読む（Program.cs と同じ）
+            // ・PhysicalFileProvider は、既定では . で始まる名前のファイルを見ないので、そのままでは .env が「ない」ことになる
             .AddIniFile(new PhysicalFileProvider(repoRoot, ExclusionFilters.None), ".env", optional: true, reloadOnChange: false)
             .Build();
 

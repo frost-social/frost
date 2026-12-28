@@ -13,14 +13,14 @@ public record ErrorItem(
 
 /// <summary>
 /// エラーを、画面向けの返事に直す。どのエラーも、Problem Details の errors に、1 つの一覧として並べる。
-/// 処理ごとに直し方を書くと違いが出るので、ここ 1 か所で直す。
+/// API ごとに直し方を書くと、API によって返事の形が違ってしまうので、ここ 1 か所で直す。
 /// 設計は server-architecture.md にある。
 /// </summary>
 public static class ErrorResponse
 {
     /// <summary>
     /// code ごとの状態コード。ここにない code（入力や要求が正しくないエラー）は 400 にする。
-    /// 400 でない code を Core に足したときは、ここにも足す。
+    /// 400 でない code を Frost.Core に足したときは、ここにも足す。
     /// </summary>
     private static readonly Dictionary<string, int> StatusCodesByCode = new()
     {

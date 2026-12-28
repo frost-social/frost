@@ -23,7 +23,7 @@ public class CoreCollection : ICollectionFixture<CoreFixture>
 /// Frost.Core のサービスを、入口を通さずに呼ぶためのクラス。アプリと同じく AddFrostCore で組み立て、次の 2 つだけを差し替える。
 /// - データベース: テスト専用のデータベース。テストを始めるたびに作り直す
 /// - メールの送信: 送らずにためておく（CapturingEmailSender）
-/// 1 つの要求と同じく、1 回の操作ごとに Scope を作り、その中のサービスを使う。
+/// 1 つの要求と同じく、1 回の操作ごとに DI のスコープを作り、その中のサービスを使う。
 /// </summary>
 public class CoreFixture : IAsyncLifetime
 {
@@ -82,7 +82,7 @@ public class CoreFixture : IAsyncLifetime
 
 /// <summary>
 /// 決めた文字列を含む命令を、データベースに送る前に例外にする。
-/// 決めた操作の中（同じ非同期の流れ）だけで効くので、並べて動くほかのテストには影響しない。
+/// operation の中（AsyncLocal で、同じ非同期の流れ）だけで効くので、並べて動くほかのテストには影響しない。
 /// </summary>
 public class FailingCommands : DbCommandInterceptor
 {

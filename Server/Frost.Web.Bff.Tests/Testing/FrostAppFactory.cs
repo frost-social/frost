@@ -22,7 +22,7 @@ public class BffCollection : ICollectionFixture<FrostAppFactory>
 }
 
 /// <summary>
-/// テストの中で Frost.Web.Bff を動かす。開発中の設定で動かし、次の 2 つだけを差し替える。
+/// テストの中で Frost.Web.Bff を動かす。Development の設定で動かし、次の 2 つだけを差し替える。
 /// - データベース: テスト専用のデータベース（TestDatabase）。テストを始めるたびに作り直す
 /// - メールの送信: 送らずにためておく（CapturingEmailSender）
 /// </summary>
