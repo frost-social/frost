@@ -6,7 +6,7 @@ namespace Frost.Web.Bff.Common;
 /// <summary>
 /// サービスの結果が返らないエラー（ログインしていない、壊れた要求、ない URL、ほかの要求との重なり、予期しない例外）も、
 /// サービスのエラーと同じ errors の形で返す。画面が、どのエラーも同じ読み方で扱えるようにするため。
-/// API ごとには書かず、ここで入口の全体に付ける。開発中も、本番と同じ形にする。
+/// API ごとには書かず、ここで Frost.Web.Bff のすべての API に付ける。開発環境でも、本番環境と同じ形にする。
 /// 設計は server-architecture.md にある。
 /// </summary>
 public static class ErrorHandling
@@ -20,8 +20,8 @@ public static class ErrorHandling
     {
         services.AddProblemDetails();
         services.AddExceptionHandler<UnexpectedErrorHandler>();
-        // 要求の JSON を読めなかったときは、本番でも例外にして、UseExceptionHandler で 400 の返事にする
-        // ・既定では、本番は本文のない 400 を返す
+        // 要求の JSON を読めなかったときは、本番環境でも例外にして、UseExceptionHandler で 400 の返事にする
+        // ・既定では、本番環境では本文のない 400 を返す
         services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
         return services;
     }

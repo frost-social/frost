@@ -4,7 +4,7 @@ namespace Frost.Core.Common;
 
 /// <summary>
 /// サービスが検証を通らなかったときのエラー 1 つ。
-/// Code は画面が表示を変えるための種類、Message は英語の文。日本語の文は画面が Code を見て用意する。
+/// Code は、画面が表示する文を選ぶための、エラーの種類。Message は英語の文。日本語の文は画面が Code を見て用意する。
 /// Field は入力欄のエラーのときだけ、Details はエラーについての値（文字数の上限など）が要るときだけ付ける。
 /// Message と Details には、利用者に見せてよいことだけを入れる。入力された内容や秘密の値は入れない。
 /// 設計は server-architecture.md にある。
@@ -78,7 +78,7 @@ public static class CommonErrors
 
     /// <summary>
     /// サービスから出た例外が、ServiceError として返すものなら、そのエラーを返す。予期しない失敗なら null。
-    /// 入口は、例外を受け取ったら、これで直せるかを見る。どの例外をどう扱うかを、入口が EF Core の例外の型を知らずに済むようにするため。
+    /// 入口は、例外を受け取ったら、これで ServiceError に変えられるかを見る。どの例外をどう扱うかを、入口が EF Core の例外の型を知らずに済むようにするため。
     /// </summary>
     public static ServiceError? FromException(Exception exception)
     {

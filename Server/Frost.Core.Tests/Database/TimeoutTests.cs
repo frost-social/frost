@@ -18,7 +18,7 @@ public class TimeoutTests(CoreFixture core)
     {
         var userName = await NewUser();
 
-        // ほかの要求が、行をロックしたまま確定しない状態を作る
+        // ほかの要求が、行をロックしたまま、トランザクションを確定しない状態を作る
         await using var other = new NpgsqlConnection(TestDatabase.ConnectionString(CoreFixture.DatabaseName));
         await other.OpenAsync();
         await using var otherTx = await other.BeginTransactionAsync();
@@ -45,7 +45,7 @@ public class TimeoutTests(CoreFixture core)
     [Fact]
     public async Task トランザクションの途中で5秒ほど何も送らなければ_接続が切られる()
     {
-        // 上限を付けない開発中の設定と並べて、同じだけ待つ
+        // 上限を付けない開発環境の設定と並べて、同じだけ待つ
         // ・切られるのが上限のためだと分かるようにする
         var limited = WaitInTransaction(idleInTransactionTimeout: true);
         var unlimited = WaitInTransaction(idleInTransactionTimeout: false);

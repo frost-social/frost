@@ -9,7 +9,7 @@ namespace Frost.Core.Tests.Accounts;
 
 /// <summary>
 /// アカウントの処理（AccountService）を、入口を通さずに呼んで確かめる。
-/// テストどうしがぶつからないよう、テストごとに別のユーザーを作る。
+/// テストどうしでユーザー名やメールアドレスが重複しないよう、テストごとに別のユーザーを作る。
 /// 設計は account.md、email-confirmation.md、login.md にある。
 /// </summary>
 [Collection(CoreCollection.Name)]
@@ -80,7 +80,7 @@ public class AccountServiceTests(CoreFixture core)
         var (userName, email) = NewUser();
         await Register(userName, email);
 
-        // ユーザー名は重複、メールアドレスは形のエラー、パスワードは短い
+        // ユーザー名は duplicate、メールアドレスは invalid_format、パスワードは invalid_length
         var result = await core.Run<AccountService, ServiceResult>(s =>
             s.RegisterAsync(userName, "not-an-email", "short"));
 
@@ -108,7 +108,7 @@ public class AccountServiceTests(CoreFixture core)
 
         var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Login(userName, "wrong password!")));
 
-        // 4 回目までは数えるだけ。5 回目でロックし、その後はロックされていると返す
+        // 4 回目までは数えるだけ。5 回目でロックし、その後は locked_out を返す
         Assert.Equal(4, results.Count(r => r.Errors.Single().Code == "invalid_credentials"));
         Assert.Equal(4, results.Count(r => r.Errors.Single().Code == "locked_out"));
         var lockout = await core.Run<FrostDbContext, LoginLockout>(db =>
@@ -131,8 +131,8 @@ public class AccountServiceTests(CoreFixture core)
 
         Assert.True((await Register(userName, email)).Succeeded);
         Assert.Null(core.Emails.LatestTo(email));
-        // 送り直しも失敗を伝えない
-        // ・伝えると、アカウントがあることが分かってしまう
+        // 送り直しでメールを送れなくても、成功を返す
+        // ・送れなかったことを伝えると、アカウントがあることが分かってしまう
         await Resend(email);
 
         core.Emails.SetFailing(email, false);
