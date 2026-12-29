@@ -22,7 +22,9 @@ public partial class CapturingEmailSender : IEmailSender
     public Task SendAsync(string to, string subject, string body, CancellationToken ct = default)
     {
         if (failing.GetValueOrDefault(to))
+        {
             throw new InvalidOperationException($"{to} に送れません（テストのための失敗）。");
+        }
 
         sent.Enqueue(new SentEmail(to, subject, body));
         return Task.CompletedTask;

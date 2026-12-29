@@ -31,6 +31,7 @@ public static class AccountRules
         "admin", "administrator", "moderator", "staff", "official", "support", "help", "info", "contact", "security",
         "system", "root", "webmaster", "postmaster", "abuse", "noreply", "no_reply",
         "frost", "frost_official", "frost_support",
+
         // 画面の URL と取り違えるもの
         "home", "login", "logout", "register", "settings", "search", "about", "terms", "privacy", "notifications",
     ];
@@ -50,28 +51,46 @@ public static class AccountRules
         var errors = new List<ServiceError>();
 
         if (string.IsNullOrWhiteSpace(userName))
+        {
             errors.Add(new("required", "User name is required.", "userName"));
+        }
         else if (TextUtility.CountCodePoints(userName) is < UserNameMinLength or > UserNameMaxLength)
+        {
             errors.Add(new("invalid_length", $"User name must be {UserNameMinLength} to {UserNameMaxLength} characters.",
                 "userName", Range(UserNameMinLength, UserNameMaxLength)));
+        }
         else if (!userName.All(IsUserNameChar))
+        {
             errors.Add(new("invalid_characters", "User name can contain only letters, digits, and underscores.", "userName"));
+        }
         else if (ReservedUserNames.Contains(Normalize(userName)))
+        {
             errors.Add(new("reserved", "This user name is not available.", "userName"));
+        }
 
         if (string.IsNullOrWhiteSpace(email))
+        {
             errors.Add(new("required", "Email address is required.", "email"));
+        }
         else if (TextUtility.CountCodePoints(email) > EmailMaxLength)
+        {
             errors.Add(new("invalid_length", $"Email address must be at most {EmailMaxLength} characters.",
                 "email", new Dictionary<string, object> { ["max"] = EmailMaxLength }));
+        }
         else if (!IsEmail(email))
+        {
             errors.Add(new("invalid_format", "Email address is not valid.", "email"));
+        }
 
         if (string.IsNullOrEmpty(password))
+        {
             errors.Add(new("required", "Password is required.", "password"));
+        }
         else if (TextUtility.CountCodePoints(password) is < PasswordMinLength or > PasswordMaxLength)
+        {
             errors.Add(new("invalid_length", $"Password must be {PasswordMinLength} to {PasswordMaxLength} characters.",
                 "password", Range(PasswordMinLength, PasswordMaxLength)));
+        }
 
         return errors;
     }
@@ -89,6 +108,8 @@ public static class AccountRules
     /// <summary>名前付きの形（"名前 &lt;a@example.com&gt;"）などは受け付けず、アドレスだけを受け付ける。</summary>
     private static bool IsEmail(string email)
     {
-        return MailAddress.TryCreate(email, out var address) && address.Address == email && !email.Any(char.IsWhiteSpace);
+        return MailAddress.TryCreate(email, out var address)
+            && address.Address == email
+            && !email.Any(char.IsWhiteSpace);
     }
 }

@@ -85,7 +85,9 @@ public class AccountLogic(
             PasswordHash = input.PasswordHash,
             CreatedAt = now,
         };
+
         db.Users.Add(user);
+
         // login_lockouts の行は、登録のときに users の行と一緒に作る
         // ・最初の失敗のときに作ると、同時に失敗した 2 つの要求が同じ行を作ろうとして、主キーの重複でエラーになる
         db.LoginLockouts.Add(new LoginLockout { User = user });
@@ -108,12 +110,15 @@ public class AccountLogic(
     internal async Task<ServiceResult<EmailConfirmation>> ValidateConfirmEmailAsync(string? token, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(token))
+        {
             return ServiceResult<EmailConfirmation>.Failed(InvalidToken);
+        }
 
         var hash = SecretToken.Hash(token);
         var now = time.GetUtcNow();
         var confirmation = await db.EmailConfirmations
             .SingleOrDefaultAsync(c => c.TokenHash == hash && c.ExpiresAt > now, ct);
+
         return confirmation is null
             ? ServiceResult<EmailConfirmation>.Failed(InvalidToken)
             : ServiceResult<EmailConfirmation>.Ok(confirmation);
@@ -129,6 +134,7 @@ public class AccountLogic(
         var updated = await db.Users
             .Where(u => u.Id == confirmation.UserId && db.EmailConfirmations.Any(c => c.Id == confirmation.Id))
             .ExecuteUpdateAsync(s => s.SetProperty(u => u.EmailConfirmed, true), ct);
+
         return updated > 0 ? ServiceResult.Success : ServiceResult.Failed(InvalidToken);
     }
 
@@ -138,8 +144,7 @@ public class AccountLogic(
     /// </summary>
     internal async Task<User?> FindUnconfirmedUserAsync(string? email, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(email))
-            return null;
+        if (string.IsNullOrWhiteSpace(email)) return null;
 
         var normalized = AccountRules.Normalize(email.Trim());
         var user = await db.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == normalized, ct);
@@ -153,14 +158,13 @@ public class AccountLogic(
     /// </summary>
     internal async Task<string?> ReplaceConfirmationAsync(User? user, CancellationToken ct)
     {
-        if (user is null)
-            return null;
+        if (user is null) return null;
 
         var locked = await db.Database
             .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users WHERE id = {user.Id} AND NOT email_confirmed FOR UPDATE")
             .ToListAsync(ct);
-        if (locked.Count == 0)
-            return null;
+
+        if (locked.Count == 0) return null;
 
         await db.EmailConfirmations.Where(c => c.UserId == user.Id).ExecuteDeleteAsync(ct);
         var token = AddConfirmation(user, time.GetUtcNow());
@@ -179,9 +183,12 @@ public class AccountLogic(
     {
         // ハッシュの計算の前に、パスワードの長さを確かめる
         // ・上限（PasswordMaxLength）より長いパスワードで、計算に時間をかけさせない
-        if (string.IsNullOrWhiteSpace(userNameOrEmail) || string.IsNullOrEmpty(password)
+        if (string.IsNullOrWhiteSpace(userNameOrEmail)
+            || string.IsNullOrEmpty(password)
             || TextUtility.CountCodePoints(password) > AccountRules.PasswordMaxLength)
+        {
             return ServiceResult<LoginValidation>.Failed(InvalidCredentials);
+        }
 
         // @ を含めば、メールアドレスとして探す
         // ・ユーザー名に @ は使えない
@@ -189,6 +196,7 @@ public class AccountLogic(
         var user = key.Contains('@')
             ? await db.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == key, ct)
             : await db.Users.SingleOrDefaultAsync(u => u.NormalizedUserName == key, ct);
+
         if (user is null)
         {
             PasswordHasher.VerifyDummy(password);
@@ -199,15 +207,22 @@ public class AccountLogic(
             .Where(f => f.UserId == user.Id)
             .Select(f => f.LockoutEnd)
             .SingleOrDefaultAsync(ct);
+
         if (lockoutEnd > time.GetUtcNow())
+        {
             return ServiceResult<LoginValidation>.Failed(LockedOut);
+        }
 
         var check = PasswordHasher.Verify(password, user.PasswordHash);
         if (check == PasswordCheck.Failed)
+        {
             return ServiceResult<LoginValidation>.Failed(await RecordFailedLoginAsync(user, ct));
+        }
 
         if (!user.EmailConfirmed)
+        {
             return ServiceResult<LoginValidation>.Failed(EmailNotConfirmed);
+        }
 
         var newHash = check == PasswordCheck.SucceededNeedsRehash ? PasswordHasher.Hash(password) : null;
         return ServiceResult<LoginValidation>.Ok(new LoginValidation(user, newHash));
@@ -226,14 +241,15 @@ public class AccountLogic(
             .ExecuteUpdateAsync(s => s
                 .SetProperty(f => f.FailedCount, 0)
                 .SetProperty(f => f.LockoutEnd, (DateTimeOffset?)null), ct);
-        if (reset == 0)
-            return ServiceResult.Failed(LockedOut);
+
+        if (reset == 0) return ServiceResult.Failed(LockedOut);
 
         if (login.NewPasswordHash is not null)
         {
             user.PasswordHash = login.NewPasswordHash;
             await db.SaveChangesAsync(ct);
         }
+
         return ServiceResult.Success;
     }
 
@@ -248,6 +264,7 @@ public class AccountLogic(
         var now = time.GetUtcNow();
         var lockUntil = now + AccountRules.LockoutDuration;
         var max = AccountRules.MaxFailedLogins;
+
         // ロックしたときだけ、回数を 0 に戻す
         // ・書き換えた後の回数が 0 なら、この失敗でロックしたと分かる
         var counts = await db.Database.SqlQuery<int>($"""
@@ -257,6 +274,7 @@ public class AccountLogic(
             WHERE user_id = {user.Id} AND (lockout_end IS NULL OR lockout_end <= {now})
             RETURNING failed_count AS "Value"
             """).ToListAsync(ct);
+
         return counts.Count == 0 || counts[0] == 0 ? LockedOut : InvalidCredentials;
     }
 
@@ -272,8 +290,7 @@ public class AccountLogic(
     /// </summary>
     internal async Task SendConfirmationAsync(User? user, string? token)
     {
-        if (user is null || token is null)
-            return;
+        if (user is null || token is null) return;
 
         var baseUrl = options.Value.WebBaseUrl.TrimEnd('/');
         var link = $"{baseUrl}/confirm-email?token={token}";
@@ -314,6 +331,7 @@ public class AccountLogic(
             CreatedAt = now,
             ExpiresAt = now + AccountRules.EmailConfirmationLifetime,
         });
+
         return token;
     }
 
@@ -323,6 +341,7 @@ public class AccountLogic(
         new("duplicate", "This email address is already registered.", "email");
     private static readonly ServiceError InvalidToken =
         new("invalid_token", "The link is invalid or has expired.");
+
     // ユーザーがいないときも、パスワードが違うときも、同じエラーにする
     // ・アカウントがあるかどうかを明かさない
     private static readonly ServiceError InvalidCredentials =

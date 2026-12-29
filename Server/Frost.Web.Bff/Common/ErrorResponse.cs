@@ -34,7 +34,9 @@ public static class ErrorResponse
     public static ProblemHttpResult From(ServiceResult result)
     {
         if (result.Succeeded)
+        {
             throw new ArgumentException("成功した結果は、エラーの返事にできない。", nameof(result));
+        }
 
         // 状態コードは、先頭のエラーで決める
         // ・2 つ以上並ぶのは入力のエラーをまとめるときだけで、どれも同じ状態コードになる

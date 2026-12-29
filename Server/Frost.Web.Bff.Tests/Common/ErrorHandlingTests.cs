@@ -72,6 +72,7 @@ public class ErrorHandlingTests(FrostAppFactory factory)
     public async Task 保存のときにほかの要求との重なりを検出したら_409_の_conflict()
     {
         var user = await RegisterConfirmed();
+
         // 保存の途中で、行の版が食い違ったことにする
         var client = factory.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
             services.ConfigureDbContext<FrostDbContext>(o => o.AddInterceptors(new ConflictOn("INSERT INTO sessions")))))
@@ -93,8 +94,10 @@ public class ErrorHandlingTests(FrostAppFactory factory)
         var (userName, email) = ($"t_{id}", $"t_{id}@example.com");
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/web/account/register",
             new { userName, email, password = Password })).StatusCode);
+
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/web/account/confirm-email",
             new { token = factory.Emails.ConfirmationToken(email) })).StatusCode);
+
         return userName;
     }
 
@@ -105,7 +108,10 @@ public class ErrorHandlingTests(FrostAppFactory factory)
             DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken ct = default)
         {
             if (command.CommandText.Contains(text, StringComparison.Ordinal))
+            {
                 throw new DbUpdateConcurrencyException("テストのための食い違い。");
+            }
+
             return ValueTask.FromResult(result);
         }
     }
@@ -115,10 +121,12 @@ public class ErrorHandlingTests(FrostAppFactory factory)
     {
         Assert.Equal(status, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
         var text = await response.Content.ReadAsStringAsync();
         var error = Assert.Single(JsonDocument.Parse(text).RootElement.GetProperty("errors").EnumerateArray().ToList());
         Assert.Equal(code, error.GetProperty("code").GetString());
         Assert.False(string.IsNullOrEmpty(error.GetProperty("message").GetString()));
+
         return text;
     }
 }

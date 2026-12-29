@@ -21,7 +21,10 @@ public class SmtpEmailSender(IOptions<SmtpOptions> options) : IEmailSender
         using var client = new SmtpClient();
         await client.ConnectAsync(o.Host, o.Port, o.Security, ct);
         if (!string.IsNullOrEmpty(o.UserName))
+        {
             await client.AuthenticateAsync(o.UserName, o.Password ?? "", ct);
+        }
+
         await client.SendAsync(new SendRequest(message), ct);
         await client.DisconnectAsync(true, ct);
     }

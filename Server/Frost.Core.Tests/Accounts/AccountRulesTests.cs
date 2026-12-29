@@ -66,8 +66,10 @@ public class AccountRulesTests
         // 絵文字 10 個は通る
         // ・UTF-16 では 20 だが、コードポイントでは 10 文字と数える
         Assert.Empty(AccountRules.Validate("frost_user", "user@example.com", string.Concat(Enumerable.Repeat("😀", 10))));
+
         // 9 文字は短い
         Assert.Single(AccountRules.Validate("frost_user", "user@example.com", string.Concat(Enumerable.Repeat("😀", 9))));
+
         // 1025 文字は長い
         Assert.Single(AccountRules.Validate("frost_user", "user@example.com", new string('a', 1025)));
     }

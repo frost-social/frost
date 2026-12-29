@@ -37,7 +37,10 @@ public class TimeoutTests(CoreFixture core)
         // ・EF Core が別の例外で包むことがある
         var postgres = error;
         while (postgres is not null and not PostgresException)
+        {
             postgres = postgres.InnerException;
+        }
+
         Assert.Equal(PostgresErrorCodes.LockNotAvailable, (postgres as PostgresException)?.SqlState);
         Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(9), TimeSpan.FromSeconds(20));
     }
@@ -81,6 +84,7 @@ public class TimeoutTests(CoreFixture core)
                 PasswordHash = "unused",
                 CreatedAt = DateTimeOffset.UtcNow,
             });
+
             await db.SaveChangesAsync();
             return $"t_{id}";
         });

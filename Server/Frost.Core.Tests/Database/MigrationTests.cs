@@ -47,6 +47,7 @@ public class MigrationTests
         var counts = await db.Database
             .SqlQuery<int>($"SELECT failed_login_count AS \"Value\" FROM users ORDER BY id")
             .ToListAsync();
+
         Assert.Equal([0, 3], counts);
 
         await db.Database.EnsureDeletedAsync();

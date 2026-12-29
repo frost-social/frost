@@ -13,6 +13,8 @@ public static class ForeignKeys
     public static void Configure(ModelBuilder b)
     {
         foreach (var fk in b.Model.GetEntityTypes().SelectMany(t => t.GetForeignKeys()))
+        {
             fk.DeleteBehavior = DeleteBehavior.Restrict;
+        }
     }
 }

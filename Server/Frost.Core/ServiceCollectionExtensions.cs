@@ -30,6 +30,7 @@ public static class ServiceCollectionExtensions
         // 今の時刻は TimeProvider から読み、DateTimeOffset.UtcNow は直接使わない
         // ・テストで時刻を差し替えられるようにする
         services.TryAddSingleton(TimeProvider.System);
+
         // 入口から呼ぶサービスと、要求ごとの共通の仕組み、それらから呼ぶロジック
         services.AddScoped<AccountService>();
         services.AddScoped<SessionAuthenticator>();

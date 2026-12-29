@@ -20,6 +20,7 @@ public static class ErrorHandling
     {
         services.AddProblemDetails();
         services.AddExceptionHandler<UnexpectedErrorHandler>();
+
         // 要求の JSON を読めなかったときは、本番環境でも例外にして、UseExceptionHandler で 400 の返事にする
         // ・既定では、本番環境では本文のない 400 を返す
         services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
@@ -32,7 +33,8 @@ public static class ErrorHandling
         {
             // 壊れた要求と、ほかの要求との重なりは、エラーとしてログに出さない
             // ・サーバーの不具合ではない
-            SuppressDiagnosticsCallback = c => c.Exception is BadHttpRequestException || CommonErrors.FromException(c.Exception) is not null,
+            SuppressDiagnosticsCallback = c => c.Exception is BadHttpRequestException
+                || CommonErrors.FromException(c.Exception) is not null,
         });
 
         // 本文のないまま返ろうとしたエラーに、Problem Details の本文を付ける。ログインの要る API を、ログインせずに呼んだときの 401 など
@@ -45,6 +47,7 @@ public static class ErrorHandling
                 StatusCodes.Status404NotFound => NotFound,
                 _ => null,
             };
+
             if (error is not null)
             {
                 await ErrorResponse.Create(http.Response.StatusCode, [error]).ExecuteAsync(http);
@@ -55,6 +58,7 @@ public static class ErrorHandling
             await http.RequestServices.GetRequiredService<IProblemDetailsService>()
                 .WriteAsync(new ProblemDetailsContext { HttpContext = http });
         });
+
         return app;
     }
 

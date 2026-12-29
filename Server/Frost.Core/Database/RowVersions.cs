@@ -18,6 +18,8 @@ public static class RowVersions
     public static void Configure(ModelBuilder b)
     {
         foreach (var entity in b.Model.GetEntityTypes())
+        {
             b.Entity(entity.ClrType).Property<uint>(PropertyName).IsRowVersion();
+        }
     }
 }

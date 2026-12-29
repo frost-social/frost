@@ -55,9 +55,13 @@ public static class TestDatabase
 
         var cs = new NpgsqlConnectionStringBuilder(configuration.GetConnectionString("Frost")
             ?? throw new InvalidOperationException("appsettings.Development.json に ConnectionStrings:Frost がありません。"));
+
         if (string.IsNullOrEmpty(cs.Password))
+        {
             cs.Password = configuration["POSTGRES_PASSWORD"]
                 ?? throw new InvalidOperationException(".env に POSTGRES_PASSWORD がありません。tools/New-DevEnv.ps1 で作ってください。");
+        }
+
         return cs.ConnectionString;
     }
 
@@ -67,9 +71,9 @@ public static class TestDatabase
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
             var candidate = Path.Combine(dir.FullName, relative);
-            if (Directory.Exists(candidate))
-                return candidate;
+            if (Directory.Exists(candidate)) return candidate;
         }
+
         throw new DirectoryNotFoundException($"{relative} が見つかりません。");
     }
 }

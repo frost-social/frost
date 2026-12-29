@@ -52,7 +52,10 @@ public class SchemaTests
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Frost.slnx")))
+        {
             dir = dir.Parent;
+        }
+
         return dir?.FullName ?? throw new InvalidOperationException("Server フォルダ（Frost.slnx のある所）が見つかりません。");
     }
 }

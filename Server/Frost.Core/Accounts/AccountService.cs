@@ -20,15 +20,14 @@ public class AccountService(FrostDbContext db, AccountLogic accounts, SessionLog
         string? userName, string? email, string? password, CancellationToken ct = default)
     {
         var validated = await accounts.ValidateRegisterAsync(userName, email, password, ct);
-        if (!validated.Succeeded)
-            return validated;
+        if (!validated.Succeeded) return validated;
 
         Registered registered;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             var result = await accounts.RegisterAsync(validated.Value, ct);
-            if (!result.Succeeded)
-                return result;
+            if (!result.Succeeded) return result;
+
             await tx.CommitAsync(CancellationToken.None);
             registered = result.Value;
         }
@@ -46,13 +45,12 @@ public class AccountService(FrostDbContext db, AccountLogic accounts, SessionLog
     public async Task<ServiceResult> ConfirmEmailAsync(string? token, CancellationToken ct = default)
     {
         var validated = await accounts.ValidateConfirmEmailAsync(token, ct);
-        if (!validated.Succeeded)
-            return validated;
+        if (!validated.Succeeded) return validated;
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var confirmed = await accounts.ConfirmEmailAsync(validated.Value, ct);
-        if (!confirmed.Succeeded)
-            return confirmed;
+        if (!confirmed.Succeeded) return confirmed;
+
         await tx.CommitAsync(CancellationToken.None);
         return ServiceResult.Success;
     }
@@ -89,12 +87,17 @@ public class AccountService(FrostDbContext db, AccountLogic accounts, SessionLog
     {
         var validated = await accounts.ValidateLoginAsync(userNameOrEmail, password, ct);
         if (!validated.Succeeded)
+        {
             return ServiceResult<string>.Failed(validated.Errors);
+        }
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var recorded = await accounts.RecordLoginAsync(validated.Value, ct);
         if (!recorded.Succeeded)
+        {
             return ServiceResult<string>.Failed(recorded.Errors);
+        }
+
         var token = await sessions.CreateAsync(validated.Value.User.Id, persistent, ct);
         await tx.CommitAsync(CancellationToken.None);
         return ServiceResult<string>.Ok(token);

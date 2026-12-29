@@ -20,10 +20,8 @@ public class SessionAuthenticator(FrostDbContext db, SessionLogic sessions)
     public async Task<(Session? Session, bool Extended)> AuthenticateAsync(string? token, CancellationToken ct = default)
     {
         var session = await sessions.FindAsync(token, ct);
-        if (session is null)
-            return (null, false);
-        if (!sessions.NeedsRefresh(session))
-            return (session, false);
+        if (session is null) return (null, false);
+        if (!sessions.NeedsRefresh(session)) return (session, false);
 
         bool refreshed;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
@@ -31,6 +29,7 @@ public class SessionAuthenticator(FrostDbContext db, SessionLogic sessions)
             refreshed = await sessions.RefreshAsync(session, ct);
             await tx.CommitAsync(CancellationToken.None);
         }
+
         // 延ばす前にログアウトされていたら、ログインしていないものとして扱う
         return refreshed ? (session, true) : (null, false);
     }
