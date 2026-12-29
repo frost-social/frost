@@ -7,6 +7,7 @@ namespace Frost.Core.Accounts;
 /// <summary>
 /// アカウントの登録、メールアドレスの確認、ログイン、ログアウト。入口から呼ぶ。
 /// ここでは、ロジックを呼ぶ、ロジックの結果を次のロジックに渡す、トランザクションをはって確定する、だけを行う。if は、検証を通らなかったときに、その結果を返すものだけにする。処理の中身は AccountLogic にある。
+/// CommitAsync に要求の CancellationToken を渡さないのは、確定の途中で利用者の接続が切れても、確定を止めないため。
 /// 返しうるエラーの code は、メソッドごとに書く。
 /// 設計は account.md、email-confirmation.md、login.md にある。
 /// </summary>
@@ -79,7 +80,7 @@ public class AccountService(FrostDbContext db, AccountLogic accounts, SessionLog
     /// <summary>
     /// ユーザー名かメールアドレス、パスワードで、ログインする。成功したら、セッションを作り、入口が利用者に渡すトークンを返す。
     /// 失敗の回数を 0 に戻すことと、セッションを作ることは、1 つのトランザクションで保存し、片方だけが保存されることはない。
-    /// ユーザーがいるかどうかを、結果でもかかる時間でも明かさない。
+    /// ユーザーがいないときも、パスワードが違うときと同じエラーを返し、同じハッシュの計算をする。
     /// エラー: invalid_credentials、locked_out、email_not_confirmed。
     /// </summary>
     public async Task<ServiceResult<string>> LoginAsync(

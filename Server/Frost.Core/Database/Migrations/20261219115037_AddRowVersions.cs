@@ -5,9 +5,8 @@
 namespace Frost.Core.Database.Migrations
 {
     /// <summary>
-    /// 行の版（xmin）を、すべてのテーブルで比べるようにする。
-    /// xmin は PostgreSQL がどの行にも持っている列なので、AddColumn があっても、Npgsql は SQL を作らない。
-    /// モデルのスナップショット（FrostDbContextModelSnapshot）を、今のモデルに合わせるためのマイグレーション。
+    /// 何も変えないマイグレーション。
+    /// 行の版（xmin）を、すべてのテーブルで比べるようにする変更は、1 つ前の SplitLoginLockouts に入っている。
     /// </summary>
     public partial class AddRowVersions : Migration
     {

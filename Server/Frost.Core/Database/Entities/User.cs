@@ -12,7 +12,7 @@ public class User
     public const int DisplayNameMaxLength = 32;
     public const int BioMaxLength = 500;
 
-    /// <summary>UUID v7。推測しにくく、時刻順に並ぶ。</summary>
+    /// <summary>UUID v7。推測しにくく、時刻順に並ぶのでインデックスも効きやすい。</summary>
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
     /// <summary>入力のままのユーザー名。画面に出す。</summary>

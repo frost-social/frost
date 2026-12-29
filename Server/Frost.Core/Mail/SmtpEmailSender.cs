@@ -20,6 +20,9 @@ public class SmtpEmailSender(IOptions<SmtpOptions> options) : IEmailSender
 
         using var client = new SmtpClient();
         await client.ConnectAsync(o.Host, o.Port, o.Security, ct);
+
+        // ユーザー名が設定されているときだけ、認証する
+        // ・開発環境の Mailpit には、ユーザー名を設定していない
         if (!string.IsNullOrEmpty(o.UserName))
         {
             await client.AuthenticateAsync(o.UserName, o.Password ?? "", ct);

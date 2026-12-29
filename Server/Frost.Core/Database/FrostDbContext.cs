@@ -50,6 +50,9 @@ public class FrostDbContext(DbContextOptions<FrostDbContext> options) : DbContex
     protected override void OnModelCreating(ModelBuilder builder)
     {
         builder.ApplyConfigurationsFromAssembly(typeof(FrostDbContext).Assembly);
+
+        // Indexes、ForeignKeys、RowVersions は、テーブルごとの設定（ApplyConfigurationsFromAssembly）の後に呼ぶ
+        // ・先に呼ぶと、テーブルごとの設定で上書きできてしまう
         Indexes.Configure(builder);
         ForeignKeys.Configure(builder);
         RowVersions.Configure(builder);

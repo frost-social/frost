@@ -12,17 +12,23 @@ public static class AccountRules
     public const int UserNameMinLength = 4;
     public const int UserNameMaxLength = 20;
     public const int EmailMaxLength = 254;
+
+    // パスワードの長さ
+    // ・文字の種類を混ぜる決まりは作らず、長さを重んじる（NIST の指針）
+    // ・上限は、長いパスワードでハッシュの計算に時間をかけさせないため
     public const int PasswordMinLength = 10;
     public const int PasswordMaxLength = 1024;
 
     public static readonly TimeSpan EmailConfirmationLifetime = TimeSpan.FromHours(24);
 
     // 続けて 5 回失敗すると、5 分ログインできない
+    // ・パスワードを総当たりで試されないようにする
     public const int MaxFailedLogins = 5;
     public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(5);
 
     /// <summary>
     /// 使わせないユーザー名。小文字で書く。運営や Frost の画面と取り違えられる名前で、小文字にそろえた名前が完全に同じときだけ、reserved のエラーにする。
+    /// 登録のときに止めるのは、ユーザー名を変更できず、後から取り上げにくいため。完全に同じときだけにするのは、含むものまで止めると、関係のない名前も使えなくなるため。
     /// 一覧に名前を足しても、すでに登録されている名前はそのまま使える。
     /// </summary>
     private static readonly HashSet<string> ReservedUserNames =
@@ -105,7 +111,10 @@ public static class AccountRules
         return char.IsAsciiLetterOrDigit(c) || c == '_';
     }
 
-    /// <summary>名前付きの形（"名前 &lt;a@example.com&gt;"）などは受け付けず、アドレスだけを受け付ける。</summary>
+    /// <summary>
+    /// 名前付きの形（"名前 &lt;a@example.com&gt;"）などは受け付けず、アドレスだけを受け付ける。
+    /// 引用符で囲んで空白を入れた形（"a b"@example.com）も受け付けない。MailAddress だけでは通るので、空白がないことも確かめる。
+    /// </summary>
     private static bool IsEmail(string email)
     {
         return MailAddress.TryCreate(email, out var address)

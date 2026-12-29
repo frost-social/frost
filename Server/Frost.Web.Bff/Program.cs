@@ -36,9 +36,9 @@ builder.Services.AddFrostErrorHandling();
 
 builder.Services.AddFrostCore(builder.Configuration);
 
-// ログイン状態は、Cookie（frost_session）のトークンで、データベースのセッションを探して確かめる。
-// ログインしていなければ 401、権限がなければ 403 を返す（AuthenticationHandler の既定の動き）。
-// 401 の本文（code の unauthenticated）は、ErrorHandling が付ける
+// Cookie（frost_session）のトークンでログイン状態を確かめる、認証ハンドラーを登録する
+// ・ログインしていなければ 401、権限がなければ 403 を返す（AuthenticationHandler の既定の動き）
+// ・401 の本文（code の unauthenticated）は、ErrorHandling が付ける
 builder.Services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
     .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null);
 
@@ -46,6 +46,8 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+// エラーの返事を errors の形にする。UseAuthentication と UseAuthorization より先に呼ぶ
+// ・後に呼ぶと、ログインしていなくて UseAuthorization で止まった要求の 401 に、本文が付かない
 app.UseFrostErrorHandling();
 
 if (app.Environment.IsDevelopment())

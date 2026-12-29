@@ -8,7 +8,7 @@ namespace Frost.Core.Tests.Database;
 
 /// <summary>
 /// データベースを待つ時間の上限（FrostDbContext.Configure）が、アプリと同じ設定で効くかを確かめる。
-/// 実際に待つので、2 つで 15 秒ほどかかる。
+/// 実際に待つので、2 つで 20 秒ほどかかる。
 /// </summary>
 [Collection(CoreCollection.Name)]
 public class TimeoutTests(CoreFixture core)

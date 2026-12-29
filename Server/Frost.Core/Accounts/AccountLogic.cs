@@ -40,6 +40,8 @@ public class AccountLogic(
     internal async Task<ServiceResult<RegisterInput>> ValidateRegisterAsync(
         string? userName, string? email, string? password, CancellationToken ct)
     {
+        // ユーザー名とメールアドレスは、前後の空白を取り除く
+        // ・パスワードは、入力のまま扱う
         userName = userName?.Trim();
         email = email?.Trim();
 
@@ -47,6 +49,8 @@ public class AccountLogic(
         var normalizedUserName = AccountRules.Normalize(userName ?? "");
         var normalizedEmail = AccountRules.Normalize(email ?? "");
 
+        // ユーザー名とメールアドレスの重複を調べる
+        // ・決まりに合わない入力値は、その時点で無効とし、重複は調べない
         if (!errors.Any(e => e.Field == "userName"))
         {
             var isDuplicated = await db.Users.AnyAsync(u => u.NormalizedUserName == normalizedUserName, ct);
@@ -99,6 +103,7 @@ public class AccountLogic(
         }
         catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg)
         {
+            // どちらの重複かを、違反した一意のインデックスの名前で見分ける
             return ServiceResult<Registered>.Failed(
                 pg.ConstraintName?.Contains("user_name") == true ? DuplicateUserName : DuplicateEmail);
         }
@@ -126,7 +131,7 @@ public class AccountLogic(
 
     /// <summary>
     /// メールアドレスを確認済みにする。検証の後に、送り直しでトークンが消されていたら、invalid_token を返す。
-    /// リンクをもう一度開いてもエラーにならないよう、使ったトークンは消さず、期限まで残す。
+    /// リンクをもう一度開いてもエラーにならないよう、使ったトークンは消さず、期限まで残す。できるのは、同じ人をもう一度確認済みにすることだけなので、残しても害はない。
     /// 同じリンクを同時に開いても、どちらも成功するよう、行の版は比べずに、ExecuteUpdateAsync で確認済みにする。
     /// </summary>
     internal async Task<ServiceResult> ConfirmEmailAsync(EmailConfirmation confirmation, CancellationToken ct)
@@ -203,6 +208,8 @@ public class AccountLogic(
             return ServiceResult<LoginValidation>.Failed(InvalidCredentials);
         }
 
+        // ロックされているかを、パスワードより先に確かめる
+        // ・ロックしているあいだに、総当たりで正しいパスワードを当てられないようにする
         var lockoutEnd = await db.LoginLockouts
             .Where(f => f.UserId == user.Id)
             .Select(f => f.LockoutEnd)

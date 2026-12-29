@@ -14,16 +14,22 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env に POSTGRES_PASSWORD を書いてください（.env.example を見る）}
       POSTGRES_DB: frost
     ports:
+      # ポートを、この PC の中にだけ開く
+      # ・127.0.0.1 を付けないと、ほかの PC からもつなげる
       - "127.0.0.1:5432:5432"
     volumes:
       - db-data:/var/lib/postgresql
-  # 開発用のメールの送り先。送ったメールは外に出ず、http://localhost:8025 で見られる。
+  # 開発用のメールの送り先
+  # ・送ったメールは外に出ず、http://localhost:8025 で見られる
   mail:
     image: axllent/mailpit@sha256:e8e223dffcee725fc0e54371980e4c640a8994bcc38426a381f71988ef0749ec
     environment:
-      # 新しい版の確認で外へ通信しないようにする。
+      # 新しい版の確認を止める
+      # ・外へ通信しないようにする
       MP_DISABLE_VERSION_CHECK: "true"
     ports:
+      # ポートを、この PC の中にだけ開く
+      # ・127.0.0.1 を付けないと、ほかの PC からもつなげる
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
 volumes:

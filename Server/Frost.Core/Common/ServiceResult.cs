@@ -84,7 +84,7 @@ public static class CommonErrors
 
     /// <summary>
     /// サービスから出た例外が、ServiceError として返すものなら、そのエラーを返す。予期しない失敗なら null。
-    /// 入口は、例外を受け取ったら、これで ServiceError に変えられるかを見る。どの例外をどう扱うかを、入口が EF Core の例外の型を知らずに済むようにするため。
+    /// 入口は、例外を受け取ったら、これで ServiceError に変えられるかを見る。どの例外をどう扱うかを、入口に EF Core の例外の型を書かずに済むようにするため。
     /// </summary>
     public static ServiceError? FromException(Exception exception)
     {

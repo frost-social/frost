@@ -10,7 +10,10 @@ namespace Frost.Core.Accounts;
 /// </summary>
 public class SessionLogic(FrostDbContext db, TimeProvider time)
 {
+    /// <summary>セッションの期限。「ログインしたままにする」を選んだかどうかで変えない。</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(30);
+
+    /// <summary>期限を延ばす間隔。前に延ばしてからこの時間がたったときだけ延ばし、要求のたびには書き込まない。</summary>
     public static readonly TimeSpan RefreshInterval = TimeSpan.FromHours(1);
 
     /// <summary>セッションを作って保存し、入口が渡すトークンを返す。</summary>
@@ -39,6 +42,9 @@ public class SessionLogic(FrostDbContext db, TimeProvider time)
 
         var hash = SecretToken.Hash(token);
         var now = time.GetUtcNow();
+
+        // 見つけたセッションを、FrostDbContext に追跡させない
+        // ・RefreshAsync が Session の値を書き換えるので、追跡させると、同じ要求の後の SaveChangesAsync がこの行も古い版で保存しようとして、DbUpdateConcurrencyException になる
         return await db.Sessions.AsNoTracking()
             .SingleOrDefaultAsync(s => s.TokenHash == hash && s.ExpiresAt > now, ct);
     }
@@ -62,6 +68,8 @@ public class SessionLogic(FrostDbContext db, TimeProvider time)
 
         if (updated == 0) return false;
 
+        // 渡されたセッションの値も、保存した期限に合わせる
+        // ・ExecuteUpdateAsync は、読んだエンティティの値を変えない
         session.RefreshedAt = now;
         session.ExpiresAt = now + Lifetime;
         return true;
