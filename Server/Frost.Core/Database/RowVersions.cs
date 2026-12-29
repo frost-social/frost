@@ -8,7 +8,7 @@ namespace Frost.Core.Database;
 /// 保存が DbUpdateConcurrencyException になる。列を足さずに済む。
 /// 版を比べるのは、読んだエンティティを変えて SaveChangesAsync で保存するときだけ。
 /// ExecuteUpdateAsync と ExecuteDeleteAsync では比べないので、確かめた状態を Where の条件に書く。
-/// テーブルごとの設定より後に設定するので、テーブルごとに変えることはできない。
+/// テーブルごとの設定では変えられない。その後に呼ぶ Configure が上書きするため。個別に変えるなら、Configure の中に書く。
 /// 設計は data-consistency.md にある。
 /// </summary>
 public static class RowVersions
