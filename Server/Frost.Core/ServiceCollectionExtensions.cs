@@ -31,7 +31,6 @@ public static class ServiceCollectionExtensions
         // ・テストで時刻を差し替えられるようにする
         services.TryAddSingleton(TimeProvider.System);
 
-        // 入口から呼ぶサービスと、要求ごとの共通の仕組み、それらから呼ぶロジック
         services.AddScoped<AccountService>();
         services.AddScoped<SessionAuthenticator>();
         services.AddScoped<AccountLogic>();

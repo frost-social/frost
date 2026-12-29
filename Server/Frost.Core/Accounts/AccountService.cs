@@ -58,7 +58,7 @@ public class AccountService(FrostDbContext db, AccountLogic accounts, SessionLog
 
     /// <summary>
     /// 確認のメールを送り直す。前のトークンは消す。
-    /// アカウントがあるかどうかを明かさないため、相手がいないときも、もう確認済みのときも、いつも成功を返す。
+    /// 相手がいないときも、もう確認済みのときも、いつも成功を返す。
     /// </summary>
     public async Task<ServiceResult> ResendConfirmationAsync(string? email, CancellationToken ct = default)
     {

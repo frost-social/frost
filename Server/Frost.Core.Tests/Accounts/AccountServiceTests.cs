@@ -137,7 +137,6 @@ public class AccountServiceTests(CoreFixture core)
         Assert.Null(core.Emails.LatestTo(email));
 
         // 送り直しでメールを送れなくても、成功を返す
-        // ・送れなかったことを伝えると、アカウントがあることが分かってしまう
         await Resend(email);
 
         core.Emails.SetFailing(email, false);

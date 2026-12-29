@@ -20,7 +20,6 @@ public enum PasswordCheck
 /// 暗号の計算は .NET の標準の System.Security.Cryptography に任せ、ここでは保存する形と確かめ方だけを書く。
 /// 保存する形: pbkdf2-sha256$回数$ソルト$ハッシュ（ソルトとハッシュは Base64）
 /// 回数を保存する形に入れるのは、回数を変えても、前の回数で保存したものを確かめられるようにするため。
-/// 回数、ソルトの長さ、ハッシュの長さは、OWASP の勧める値にならう。
 /// 設計は account.md にある。
 /// </summary>
 public static class PasswordHasher
@@ -30,7 +29,7 @@ public static class PasswordHasher
     private const int SaltSize = 16;
     private const int HashSize = 32;
 
-    /// <summary>ユーザーがいないときに、同じ時間をかけるために確かめる値。</summary>
+    /// <summary>VerifyDummy で、パスワードと比べる値。</summary>
     private static readonly Lazy<string> DummyHash = new(() => Hash(Convert.ToBase64String(RandomNumberGenerator.GetBytes(16))));
 
     public static string Hash(string password)
@@ -72,8 +71,6 @@ public static class PasswordHasher
 
         var actual = Derive(password, salt, iterations, expected.Length);
 
-        // かかる時間が、比べる値によって変わらない比べ方を使う
-        // ・かかる時間の差から、保存したハッシュを推測されないようにする
         if (!CryptographicOperations.FixedTimeEquals(actual, expected))
         {
             return PasswordCheck.Failed;
@@ -84,7 +81,7 @@ public static class PasswordHasher
             : PasswordCheck.SucceededNeedsRehash;
     }
 
-    /// <summary>ユーザーがいないときに呼ぶ。結果は捨て、ユーザーがいるときと同じ時間だけかける。</summary>
+    /// <summary>ユーザーがいないときに、Verify の代わりに呼ぶ。Verify と同じ計算をし、結果は捨てる。</summary>
     public static void VerifyDummy(string password)
     {
         Verify(password, DummyHash.Value);
