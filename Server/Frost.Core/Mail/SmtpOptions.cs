@@ -2,6 +2,7 @@ using MailKit.Security;
 
 namespace Frost.Core.Mail;
 
+/// <summary>メールを送る SMTP サーバーと、送り主の設定（設定ファイルの Smtp）。</summary>
 public class SmtpOptions
 {
     public const string Section = "Smtp";

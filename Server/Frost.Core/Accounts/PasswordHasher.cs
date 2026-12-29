@@ -19,6 +19,8 @@ public enum PasswordCheck
 /// パスワードのハッシュ。
 /// 暗号の計算は .NET の標準の System.Security.Cryptography に任せ、ここでは保存する形と確かめ方だけを書く。
 /// 保存する形: pbkdf2-sha256$回数$ソルト$ハッシュ（ソルトとハッシュは Base64）
+/// 回数を保存する形に入れるのは、回数を変えても、前の回数で保存したものを確かめられるようにするため。
+/// 回数、ソルトの長さ、ハッシュの長さは、OWASP の勧める値にならう。
 /// 設計は account.md にある。
 /// </summary>
 public static class PasswordHasher
@@ -71,6 +73,7 @@ public static class PasswordHasher
         var actual = Derive(password, salt, iterations, expected.Length);
 
         // かかる時間が、比べる値によって変わらない比べ方を使う
+        // ・かかる時間の差から、保存したハッシュを推測されないようにする
         if (!CryptographicOperations.FixedTimeEquals(actual, expected))
         {
             return PasswordCheck.Failed;

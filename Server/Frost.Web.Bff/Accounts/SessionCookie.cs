@@ -17,6 +17,8 @@ public static class SessionCookie
 
     public static void Delete(HttpContext context)
     {
+        // Append と同じ Path などを付けて消す
+        // ・Path が違うと、ブラウザが別の Cookie とみなして消さない
         context.Response.Cookies.Delete(Name, Options(context, null));
     }
 
@@ -25,6 +27,8 @@ public static class SessionCookie
         var development = context.RequestServices.GetRequiredService<IHostEnvironment>().IsDevelopment();
         return new CookieOptions
         {
+            // 画面の JavaScript から読めないようにする
+            // ・トークンを盗まれにくくする
             HttpOnly = true,
 
             // ほかのサイトから送られた要求には Cookie を付けない

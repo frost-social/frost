@@ -5,7 +5,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Frost.Core.Database.Migrations
 {
-    /// <inheritdoc />
+    /// <summary>
+    /// ログインの失敗の回数と、ロックが解ける時刻を、users から login_lockouts テーブルに分ける。
+    /// 行の版（xmin）を、すべてのテーブルで比べるようにする変更も入っている。
+    /// xmin は PostgreSQL がどの行にも持っている列なので、AddColumn や DropColumn があっても、Npgsql は SQL を作らない。
+    /// </summary>
     public partial class SplitLoginLockouts : Migration
     {
         /// <inheritdoc />
@@ -98,6 +102,7 @@ namespace Frost.Core.Database.Migrations
                 type: "timestamp with time zone",
                 nullable: true);
 
+            // login_lockouts の回数とロックの時刻を、users の列に写し戻してから、login_lockouts を消す
             migrationBuilder.Sql("""
                 UPDATE users SET failed_login_count = l.failed_count, lockout_end = l.lockout_end
                 FROM login_lockouts l WHERE l.user_id = users.id;

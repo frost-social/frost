@@ -33,6 +33,7 @@ public class SessionAuthenticationHandler(
         if (session is null) return AuthenticateResult.NoResult();
 
         // セッションの期限に合わせて、Cookie の期限も延ばす。トークンは変えない
+        // ・渡し直さないと、毎日使っていても、Cookie がログインから 30 日で消える
         if (extended && session.Persistent)
         {
             SessionCookie.Append(Context, token, persistent: true);

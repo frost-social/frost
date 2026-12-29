@@ -4,9 +4,8 @@ using Frost.Core.Database.Entities;
 namespace Frost.Core.Accounts;
 
 /// <summary>
-/// 要求のトークンから、ログイン状態（セッション）を確かめる。入口が、すべての要求の前に呼ぶ。
+/// 要求のトークンから、ログイン状態（セッション）を確かめる、要求ごとの共通の仕組み。
 /// 利用者がする操作ではないので、サービスとは分けている。処理の中身は SessionLogic にある。
-/// セッションを作るのはログイン（AccountService.LoginAsync）、消すのはログアウト（AccountService.LogoutAsync）。
 /// トークンを要求のどこから読むか（Cookie など）は、入口の側で決める。
 /// 設計は server-architecture.md、login.md にある。
 /// </summary>
@@ -27,6 +26,9 @@ public class SessionAuthenticator(FrostDbContext db, SessionLogic sessions)
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             refreshed = await sessions.RefreshAsync(session, ct);
+
+            // 確定には、要求の CancellationToken を渡さない
+            // ・確定の途中で利用者の接続が切れても、確定を止めない
             await tx.CommitAsync(CancellationToken.None);
         }
 
