@@ -36,7 +36,10 @@ public class FrostDbContext(DbContextOptions<FrostDbContext> options) : DbContex
         var cs = new NpgsqlConnectionStringBuilder(connectionString);
         var settings = $"-c lock_timeout={LockTimeout.TotalMilliseconds}";
         if (idleInTransactionTimeout)
+        {
             settings += $" -c idle_in_transaction_session_timeout={IdleInTransactionTimeout.TotalMilliseconds}";
+        }
+
         cs.Options = string.IsNullOrEmpty(cs.Options) ? settings : $"{cs.Options} {settings}";
 
         options

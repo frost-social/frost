@@ -7,8 +7,10 @@ public enum PasswordCheck
 {
     /// <summary>パスワードが違うか、保存した値が読めない。</summary>
     Failed,
+
     /// <summary>パスワードが正しい。</summary>
     Succeeded,
+
     /// <summary>パスワードは正しいが、前の形で保存してあるので、保存し直す。</summary>
     SucceededNeedsRehash,
 }
@@ -45,8 +47,13 @@ public static class PasswordHasher
     public static PasswordCheck Verify(string password, string stored)
     {
         var parts = stored.Split('$');
-        if (parts.Length != 4 || parts[0] != Algorithm || !int.TryParse(parts[1], out var iterations) || iterations <= 0)
+        if (parts.Length != 4
+            || parts[0] != Algorithm
+            || !int.TryParse(parts[1], out var iterations)
+            || iterations <= 0)
+        {
             return PasswordCheck.Failed;
+        }
 
         byte[] salt, expected;
         try
@@ -58,13 +65,16 @@ public static class PasswordHasher
         {
             return PasswordCheck.Failed;
         }
-        if (expected.Length == 0)
-            return PasswordCheck.Failed;
+
+        if (expected.Length == 0) return PasswordCheck.Failed;
 
         var actual = Derive(password, salt, iterations, expected.Length);
+
         // かかる時間が、比べる値によって変わらない比べ方を使う
         if (!CryptographicOperations.FixedTimeEquals(actual, expected))
+        {
             return PasswordCheck.Failed;
+        }
 
         return iterations == Iterations && expected.Length == HashSize
             ? PasswordCheck.Succeeded

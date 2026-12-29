@@ -71,8 +71,10 @@ public class AccountFlowTests(FrostAppFactory factory)
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(400, body.GetProperty("status").GetInt32());
+
         var errors = body.GetProperty("errors").EnumerateArray().ToList();
         Assert.Equal(2, errors.Count);
 
@@ -96,10 +98,14 @@ public class AccountFlowTests(FrostAppFactory factory)
 
         await AssertProblem(await client.PostAsJsonAsync("/web/account/confirm-email", new { token = "wrong" }),
             HttpStatusCode.BadRequest, "invalid_token");
+
         await AssertProblem(await Login(client, userName), HttpStatusCode.Forbidden, "email_not_confirmed");
 
         for (var i = 1; i <= 4; i++)
+        {
             await AssertProblem(await LoginWith(client, userName, "wrong password!"), HttpStatusCode.Unauthorized, "invalid_credentials");
+        }
+
         await AssertProblem(await LoginWith(client, userName, "wrong password!"), HttpStatusCode.TooManyRequests, "locked_out");
     }
 
@@ -128,11 +134,13 @@ public class AccountFlowTests(FrostAppFactory factory)
 
         var session = await client.PostAsJsonAsync("/web/account/login",
             new { userNameOrEmail = userName, password = Password, rememberMe = false });
+
         var remembered = await client.PostAsJsonAsync("/web/account/login",
             new { userNameOrEmail = userName, password = Password, rememberMe = true });
 
         var sessionCookie = session.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("frost_session="));
         var rememberedCookie = remembered.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("frost_session="));
+
         Assert.DoesNotContain("max-age", sessionCookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("max-age=2592000", rememberedCookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("httponly", rememberedCookie, StringComparison.OrdinalIgnoreCase);
@@ -148,6 +156,7 @@ public class AccountFlowTests(FrostAppFactory factory)
         var (userName, _) = await RegisterConfirmed(client);
         var login = await client.PostAsJsonAsync("/web/account/login",
             new { userNameOrEmail = userName, password = Password, rememberMe });
+
         var cookie = login.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("frost_session=")).Split(';')[0];
 
         // 延ばしてから 1 時間たっていなければ、渡し直さない
@@ -175,6 +184,7 @@ public class AccountFlowTests(FrostAppFactory factory)
         var (userName, _) = await RegisterConfirmed(client);
         var login = await client.PostAsJsonAsync("/web/account/login",
             new { userNameOrEmail = userName, password = Password, rememberMe = true });
+
         var cookie = login.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("frost_session=")).Split(';')[0];
         await MakeSessionOld(userName);
 
@@ -213,6 +223,7 @@ public class AccountFlowTests(FrostAppFactory factory)
         var token = factory.Emails.ConfirmationToken(email);
         Assert.Equal(HttpStatusCode.NoContent,
             (await client.PostAsJsonAsync("/web/account/confirm-email", new { token })).StatusCode);
+
         return (userName, email);
     }
 
@@ -230,6 +241,7 @@ public class AccountFlowTests(FrostAppFactory factory)
         var db = scope.ServiceProvider.GetRequiredService<FrostDbContext>();
         var updated = await db.Sessions.Where(s => s.User.UserName == userName)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.RefreshedAt, DateTimeOffset.UtcNow.AddHours(-2)));
+
         Assert.Equal(1, updated);
     }
 
@@ -237,6 +249,7 @@ public class AccountFlowTests(FrostAppFactory factory)
     private static async Task AssertProblem(HttpResponseMessage response, HttpStatusCode status, string code)
     {
         Assert.Equal(status, response.StatusCode);
+
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         var error = Assert.Single(body.GetProperty("errors").EnumerateArray().ToList());
         Assert.Equal(code, error.GetProperty("code").GetString());

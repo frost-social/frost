@@ -41,6 +41,7 @@ builder.Services.AddFrostCore(builder.Configuration);
 // 401 の本文（code の unauthenticated）は、ErrorHandling が付ける
 builder.Services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
     .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null);
+
 builder.Services.AddAuthorization();
 
 var app = builder.Build();

@@ -27,6 +27,7 @@ public class SessionLogic(FrostDbContext db, TimeProvider time)
             RefreshedAt = now,
             ExpiresAt = now + Lifetime,
         });
+
         await db.SaveChangesAsync(ct);
         return token;
     }
@@ -34,8 +35,7 @@ public class SessionLogic(FrostDbContext db, TimeProvider time)
     /// <summary>トークンのセッションを探す。なければ、または期限が切れていれば null。</summary>
     internal async Task<Session?> FindAsync(string? token, CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(token))
-            return null;
+        if (string.IsNullOrEmpty(token)) return null;
 
         var hash = SecretToken.Hash(token);
         var now = time.GetUtcNow();
@@ -59,8 +59,8 @@ public class SessionLogic(FrostDbContext db, TimeProvider time)
         var updated = await db.Sessions.Where(s => s.Id == session.Id).ExecuteUpdateAsync(s => s
             .SetProperty(x => x.RefreshedAt, now)
             .SetProperty(x => x.ExpiresAt, now + Lifetime), ct);
-        if (updated == 0)
-            return false;
+
+        if (updated == 0) return false;
 
         session.RefreshedAt = now;
         session.ExpiresAt = now + Lifetime;
@@ -70,8 +70,7 @@ public class SessionLogic(FrostDbContext db, TimeProvider time)
     /// <summary>トークンのセッションを消す。なければ何もしない。</summary>
     internal async Task DeleteAsync(string? token, CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(token))
-            return;
+        if (string.IsNullOrEmpty(token)) return;
 
         var hash = SecretToken.Hash(token);
         await db.Sessions.Where(s => s.TokenHash == hash).ExecuteDeleteAsync(ct);

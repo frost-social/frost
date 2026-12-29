@@ -36,7 +36,10 @@ public class ServiceResult
     public static ServiceResult Failed(params IReadOnlyList<ServiceError> errors)
     {
         if (errors.Count == 0)
+        {
             throw new ArgumentException("検証を通らない結果には、エラーを 1 つ以上渡す。", nameof(errors));
+        }
+
         return new ServiceResult(errors);
     }
 }
@@ -62,7 +65,10 @@ public sealed class ServiceResult<T> : ServiceResult
     public static new ServiceResult<T> Failed(params IReadOnlyList<ServiceError> errors)
     {
         if (errors.Count == 0)
+        {
             throw new ArgumentException("検証を通らない結果には、エラーを 1 つ以上渡す。", nameof(errors));
+        }
+
         return new ServiceResult<T>(default, errors);
     }
 }

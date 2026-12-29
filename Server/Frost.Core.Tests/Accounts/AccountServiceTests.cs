@@ -95,7 +95,10 @@ public class AccountServiceTests(CoreFixture core)
         var (userName, email) = await RegisterConfirmed();
 
         for (var i = 1; i <= 4; i++)
+        {
             AssertError(await Login(userName, "wrong password!"), "invalid_credentials");
+        }
+
         AssertError(await Login(userName, "wrong password!"), "locked_out");
 
         AssertError(await Login(email, Password), "locked_out");
@@ -113,6 +116,7 @@ public class AccountServiceTests(CoreFixture core)
         Assert.Equal(4, results.Count(r => r.Errors.Single().Code == "locked_out"));
         var lockout = await core.Run<FrostDbContext, LoginLockout>(db =>
             db.LoginLockouts.SingleAsync(f => f.User.UserName == userName));
+
         Assert.Equal(0, lockout.FailedCount);
         Assert.True(lockout.LockoutEnd > DateTimeOffset.UtcNow);
     }
@@ -131,6 +135,7 @@ public class AccountServiceTests(CoreFixture core)
 
         Assert.True((await Register(userName, email)).Succeeded);
         Assert.Null(core.Emails.LatestTo(email));
+
         // 送り直しでメールを送れなくても、成功を返す
         // ・送れなかったことを伝えると、アカウントがあることが分かってしまう
         await Resend(email);
@@ -165,6 +170,7 @@ public class AccountServiceTests(CoreFixture core)
 
         var remaining = await core.Run<FrostDbContext, int>(db =>
             db.EmailConfirmations.CountAsync(c => c.User.NormalizedEmail == email));
+
         Assert.Equal(1, remaining);
         Assert.True((await Confirm(core.Emails.ConfirmationToken(email))).Succeeded);
     }

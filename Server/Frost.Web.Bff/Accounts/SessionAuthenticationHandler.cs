@@ -25,19 +25,23 @@ public class SessionAuthenticationHandler(
     {
         var token = Request.Cookies[SessionCookie.Name];
         if (string.IsNullOrEmpty(token))
+        {
             return AuthenticateResult.NoResult();
+        }
 
         var (session, extended) = await sessions.AuthenticateAsync(token, Context.RequestAborted);
-        if (session is null)
-            return AuthenticateResult.NoResult();
+        if (session is null) return AuthenticateResult.NoResult();
 
         // セッションの期限に合わせて、Cookie の期限も延ばす。トークンは変えない
         if (extended && session.Persistent)
+        {
             SessionCookie.Append(Context, token, persistent: true);
+        }
 
         var identity = new ClaimsIdentity(
             [new Claim(ClaimTypes.NameIdentifier, session.UserId.ToString())],
             SchemeName);
+
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));
     }
 }

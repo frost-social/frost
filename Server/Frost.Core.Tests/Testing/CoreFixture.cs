@@ -49,9 +49,11 @@ public class CoreFixture : IAsyncLifetime
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddFrostCore(configuration);
+
         services.ConfigureDbContext<FrostDbContext>(o => o.AddInterceptors(Failures));
         services.RemoveAll<IEmailSender>();
         services.AddSingleton<IEmailSender>(Emails);
+
         Services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
 
@@ -119,6 +121,8 @@ public class FailingCommands : DbCommandInterceptor
     private void Check(DbCommand command)
     {
         if (failing.Value is { } text && command.CommandText.Contains(text, StringComparison.Ordinal))
+        {
             throw new InvalidOperationException($"テストのため、{text} を含む命令を失敗させた。");
+        }
     }
 }

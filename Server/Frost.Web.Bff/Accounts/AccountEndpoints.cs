@@ -55,8 +55,7 @@ public static class AccountEndpoints
         LoginRequest req, AccountService accounts, HttpContext http, CancellationToken ct)
     {
         var result = await accounts.LoginAsync(req.UserNameOrEmail, req.Password, req.RememberMe, ct);
-        if (!result.Succeeded)
-            return ErrorResponse.From(result);
+        if (!result.Succeeded) return ErrorResponse.From(result);
 
         SessionCookie.Append(http, result.Value, persistent: req.RememberMe);
         return TypedResults.NoContent();
@@ -74,9 +73,13 @@ public static class AccountEndpoints
     {
         var id = principal.FindFirstValue(ClaimTypes.NameIdentifier);
         var user = Guid.TryParse(id, out var userId) ? await accounts.FindUserAsync(userId, ct) : null;
+
         // セッションはあるが、ユーザーがもういないときも、ログインしていないものとして扱う
         if (user is null)
+        {
             return ErrorResponse.Create(StatusCodes.Status401Unauthorized, [ErrorHandling.Unauthenticated]);
+        }
+
         return TypedResults.Ok(new MeResponse(user.Id, user.UserName, user.DisplayName, user.Bio));
     }
 }
