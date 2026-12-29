@@ -1,6 +1,6 @@
 -- このファイルは自動で作られる。手で書き換えない。
 -- EF Core のモデル（Server/Frost.Core）から作った、すべてのテーブルの定義。
--- 書き直し方は README.md の「テスト」を見る。
+-- 書き直し方は docs/database.md を見る。
 
 CREATE TABLE users (
     id uuid NOT NULL,

@@ -35,7 +35,7 @@ public static class TestDatabase
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException)
         {
             throw new InvalidOperationException(
-                "テスト用のデータベースを用意できません。PostgreSQL を起動してください（README.md の「起動」）。", e);
+                "テスト用のデータベースを用意できません。PostgreSQL を起動してください（docs/running.md の「起動」）。", e);
         }
     }
 
