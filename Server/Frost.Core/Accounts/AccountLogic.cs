@@ -47,14 +47,22 @@ public class AccountLogic(
         var normalizedUserName = AccountRules.Normalize(userName ?? "");
         var normalizedEmail = AccountRules.Normalize(email ?? "");
 
-        if (!errors.Any(e => e.Field == "userName")
-            && await db.Users.AnyAsync(u => u.NormalizedUserName == normalizedUserName, ct))
-            errors.Add(DuplicateUserName);
-        if (!errors.Any(e => e.Field == "email")
-            && await db.Users.AnyAsync(u => u.NormalizedEmail == normalizedEmail, ct))
-            errors.Add(DuplicateEmail);
+        if (!errors.Any(e => e.Field == "userName"))
+        {
+            var isDuplicated = await db.Users.AnyAsync(u => u.NormalizedUserName == normalizedUserName, ct);
+            if (isDuplicated) errors.Add(DuplicateUserName);
+        }
+
+        if (!errors.Any(e => e.Field == "email"))
+        {
+            var isDuplicated = await db.Users.AnyAsync(u => u.NormalizedEmail == normalizedEmail, ct);
+            if (isDuplicated) errors.Add(DuplicateEmail);
+        }
+
         if (errors.Count > 0)
+        {
             return ServiceResult<RegisterInput>.Failed(errors);
+        }
 
         return ServiceResult<RegisterInput>.Ok(new RegisterInput(
             userName!, normalizedUserName, email!, normalizedEmail, PasswordHasher.Hash(password!)));
