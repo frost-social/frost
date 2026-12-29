@@ -159,12 +159,14 @@ public class AccountLogic(
     /// <summary>
     /// 前の確認のトークンを消し、新しいものを保存して、メールで渡すトークンを返す。
     /// 送り直す相手がいないか、検証の後に確認が済んでいたら、何もせずに null を返す。
-    /// 同時に送り直されても、前のトークンの削除と新しいトークンの追加が入れ違わないよう、users の行を FOR UPDATE でロックしてから行う。トランザクションの中で呼ぶ。
+    /// トランザクションの中で呼ぶ。
     /// </summary>
     internal async Task<string?> ReplaceConfirmationAsync(User? user, CancellationToken ct)
     {
         if (user is null) return null;
 
+        // メールアドレスが未確認のときだけ、users の行の FOR UPDATE ロックを取得する
+        // ・同時に送り直されたときに、前のトークンの削除と新しいトークンの追加が入れ違わないようにするため
         var locked = await db.Database
             .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users WHERE id = {user.Id} AND NOT email_confirmed FOR UPDATE")
             .ToListAsync(ct);
@@ -174,6 +176,7 @@ public class AccountLogic(
         await db.EmailConfirmations.Where(c => c.UserId == user.Id).ExecuteDeleteAsync(ct);
         var token = AddConfirmation(user, time.GetUtcNow());
         await db.SaveChangesAsync(ct);
+
         return token;
     }
 
@@ -193,12 +196,18 @@ public class AccountLogic(
             return ServiceResult<LoginValidation>.Failed(InvalidCredentials);
         }
 
-        // @ を含めば、メールアドレスとして探す
+        // @ が含まれていれば、メールアドレスとして探す
         // ・ユーザー名に @ は使えない
         var key = AccountRules.Normalize(userNameOrEmail.Trim());
-        var user = key.Contains('@')
-            ? await db.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == key, ct)
-            : await db.Users.SingleOrDefaultAsync(u => u.NormalizedUserName == key, ct);
+        User? user;
+        if (key.Contains('@'))
+        {
+            user = await db.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == key, ct);
+        }
+        else
+        {
+            user = await db.Users.SingleOrDefaultAsync(u => u.NormalizedUserName == key, ct);
+        }
 
         if (user is null)
         {
