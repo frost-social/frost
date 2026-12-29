@@ -59,7 +59,7 @@ public static class TestDatabase
         if (string.IsNullOrEmpty(cs.Password))
         {
             cs.Password = configuration["POSTGRES_PASSWORD"]
-                ?? throw new InvalidOperationException(".env に POSTGRES_PASSWORD がありません。tools/New-DevEnv.ps1 で作ってください。");
+                ?? throw new InvalidOperationException(".env に POSTGRES_PASSWORD がありません。tools/create-env.mjs で作ってください。");
         }
 
         return cs.ConnectionString;
