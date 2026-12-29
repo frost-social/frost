@@ -11,18 +11,16 @@ public static class AccountRules
 {
     public const int UserNameMinLength = 4;
     public const int UserNameMaxLength = 20;
+
+    // メールアドレスの長さの上限
+    // ・メールの規格（RFC 5321）の上限に合わせる。前後の < と > を含めて 256 文字なので、アドレスは 254 文字になる
     public const int EmailMaxLength = 254;
 
-    // パスワードの長さ
-    // ・文字の種類を混ぜる決まりは作らず、長さを重んじる（NIST の指針）
-    // ・上限は、長いパスワードでハッシュの計算に時間をかけさせないため
     public const int PasswordMinLength = 10;
     public const int PasswordMaxLength = 1024;
 
     public static readonly TimeSpan EmailConfirmationLifetime = TimeSpan.FromHours(24);
 
-    // 続けて 5 回失敗すると、5 分ログインできない
-    // ・パスワードを総当たりで試されないようにする
     public const int MaxFailedLogins = 5;
     public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(5);
 

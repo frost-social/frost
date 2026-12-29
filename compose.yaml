@@ -14,10 +14,10 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env に POSTGRES_PASSWORD を書いてください（.env.example を見る）}
       POSTGRES_DB: frost
     ports:
-      # ポートを、この PC の中にだけ開く
-      # ・127.0.0.1 を付けないと、ほかの PC からもつなげる
       - "127.0.0.1:5432:5432"
     volumes:
+      # データを、イメージがデータを置く場所に合わせて残す
+      # ・PostgreSQL 18 以降のイメージは、/var/lib/postgresql の下に置く。17 以前は /var/lib/postgresql/data
       - db-data:/var/lib/postgresql
   # 開発用のメールの送り先
   # ・送ったメールは外に出ず、http://localhost:8025 で見られる
@@ -28,8 +28,6 @@ services:
       # ・外へ通信しないようにする
       MP_DISABLE_VERSION_CHECK: "true"
     ports:
-      # ポートを、この PC の中にだけ開く
-      # ・127.0.0.1 を付けないと、ほかの PC からもつなげる
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
 volumes:

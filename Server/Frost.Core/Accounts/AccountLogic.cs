@@ -131,7 +131,7 @@ public class AccountLogic(
 
     /// <summary>
     /// メールアドレスを確認済みにする。検証の後に、送り直しでトークンが消されていたら、invalid_token を返す。
-    /// リンクをもう一度開いてもエラーにならないよう、使ったトークンは消さず、期限まで残す。できるのは、同じ人をもう一度確認済みにすることだけなので、残しても害はない。
+    /// リンクをもう一度開いてもエラーにならないよう、使ったトークンは消さず、期限まで残す。
     /// 同じリンクを同時に開いても、どちらも成功するよう、行の版は比べずに、ExecuteUpdateAsync で確認済みにする。
     /// </summary>
     internal async Task<ServiceResult> ConfirmEmailAsync(EmailConfirmation confirmation, CancellationToken ct)
@@ -145,7 +145,7 @@ public class AccountLogic(
 
     /// <summary>
     /// 確認のメールを送り直す相手を探す。いないか、もう確認済みなら null。
-    /// アカウントがあるかどうかを明かさないため、相手がいなくてもエラーにせず、null を返す。
+    /// 相手がいなくても、エラーにはしない。
     /// </summary>
     internal async Task<User?> FindUnconfirmedUserAsync(string? email, CancellationToken ct)
     {
@@ -180,14 +180,12 @@ public class AccountLogic(
     /// <summary>
     /// ユーザー名かメールアドレス、パスワードで、ログインしてよいかを確かめる。
     /// パスワードが違えば、検証を通らない結果を返す前に、失敗の回数を数える（RecordFailedLoginAsync）。パスワードが違うとき以外は、データベースを更新しない。
-    /// ユーザーがいるかどうかを、かかる時間で明かさないよう、いないときもハッシュの計算をする。
-    /// パスワードが正しいと分かるまで、メールアドレスを確認したかどうかは明かさない。
+    /// ユーザーがいないときも、ハッシュの計算をする。email_not_confirmed は、パスワードが正しいときだけ返す。
     /// </summary>
     internal async Task<ServiceResult<LoginValidation>> ValidateLoginAsync(
         string? userNameOrEmail, string? password, CancellationToken ct)
     {
         // ハッシュの計算の前に、パスワードの長さを確かめる
-        // ・上限（PasswordMaxLength）より長いパスワードで、計算に時間をかけさせない
         if (string.IsNullOrWhiteSpace(userNameOrEmail)
             || string.IsNullOrEmpty(password)
             || TextUtility.CountCodePoints(password) > AccountRules.PasswordMaxLength)
@@ -209,7 +207,6 @@ public class AccountLogic(
         }
 
         // ロックされているかを、パスワードより先に確かめる
-        // ・ロックしているあいだに、総当たりで正しいパスワードを当てられないようにする
         var lockoutEnd = await db.LoginLockouts
             .Where(f => f.UserId == user.Id)
             .Select(f => f.LockoutEnd)
@@ -321,7 +318,6 @@ public class AccountLogic(
         catch (Exception e)
         {
             // 例外をそのままロガーに渡さず、例外の型と、宛先を伏せたメッセージだけをログに残す
-            // ・メールのサーバーが返すエラーの文には、宛先が入ることがある
             logger.LogError("確認のメールを送れませんでした。ユーザー: {UserId}、エラー: {ErrorType} {ErrorMessage}",
                 user.Id, e.GetType().Name, e.Message.Replace(user.Email, "(宛先)", StringComparison.OrdinalIgnoreCase));
         }
@@ -350,7 +346,6 @@ public class AccountLogic(
         new("invalid_token", "The link is invalid or has expired.");
 
     // ユーザーがいないときも、パスワードが違うときも、同じエラーにする
-    // ・アカウントがあるかどうかを明かさない
     private static readonly ServiceError InvalidCredentials =
         new("invalid_credentials", "The user name, email address, or password is incorrect.");
     private static readonly ServiceError LockedOut =

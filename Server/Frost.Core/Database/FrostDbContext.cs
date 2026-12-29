@@ -17,7 +17,10 @@ public class FrostDbContext(DbContextOptions<FrostDbContext> options) : DbContex
     public DbSet<Session> Sessions => Set<Session>();
     public DbSet<LoginLockout> LoginLockouts => Set<LoginLockout>();
 
-    /// <summary>ロックが外れるのを待つ時間の上限。過ぎたら、待っている側の命令がエラーになる。</summary>
+    /// <summary>
+    /// ロックが外れるのを待つ時間の上限。過ぎたら、待っている側の命令がエラーになる。
+    /// 短くすると、混雑で待っているだけの更新までエラーになりやすい。30 秒以上にすると、Npgsql の既定の上限（30 秒）で先に打ち切られる。
+    /// </summary>
     public static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(10);
 
     /// <summary>

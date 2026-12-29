@@ -27,16 +27,11 @@ public static class SessionCookie
         var development = context.RequestServices.GetRequiredService<IHostEnvironment>().IsDevelopment();
         return new CookieOptions
         {
-            // 画面の JavaScript から読めないようにする
-            // ・トークンを盗まれにくくする
             HttpOnly = true,
-
-            // ほかのサイトから送られた要求には Cookie を付けない
-            // ・CSRF を防ぐ
             SameSite = SameSiteMode.Strict,
 
-            // 本番環境では、HTTPS のときだけ送る（Secure）。開発環境では、要求が HTTPS のときだけ Secure にする
-            // ・開発環境では http でも動かせるようにする
+            // 開発環境では、要求が HTTPS のときだけ Secure にする
+            // ・http でも動かせるようにする
             Secure = !development || context.Request.IsHttps,
 
             Path = "/",
