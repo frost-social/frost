@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Frost.Core.Tests.Testing;
 
@@ -35,6 +36,9 @@ public class CoreFixture : IAsyncLifetime
     /// <summary>データベースへの命令を、わざと失敗させる。途中で失敗したときの動きを確かめるため。</summary>
     public FailingCommands Failures { get; } = new();
 
+    /// <summary>Frost.Core が出した、警告とエラーのログ。</summary>
+    public CapturingLogs Logs { get; } = new();
+
     public ServiceProvider Services { get; }
 
     public CoreFixture()
@@ -48,7 +52,7 @@ public class CoreFixture : IAsyncLifetime
             .Build();
 
         var services = new ServiceCollection();
-        services.AddLogging();
+        services.AddLogging(b => b.AddProvider(Logs));
         services.AddFrostCore(configuration);
 
         services.ConfigureDbContext<FrostDbContext>(o => o.AddInterceptors(Failures));
