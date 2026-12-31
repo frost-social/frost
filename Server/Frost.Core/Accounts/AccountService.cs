@@ -6,8 +6,12 @@ namespace Frost.Core.Accounts;
 
 /// <summary>
 /// アカウントの登録、メールアドレスの確認、ログイン、ログアウト。入口から呼ぶ。
-/// ここでは、ロジックを呼ぶ、ロジックの結果を次のロジックに渡す、トランザクションをはって確定する、競合したときにやり直す ConflictRetry で囲む、だけを行う。if は、検証を通らなかったときに、その結果を返すものだけにする。処理の中身は AccountLogic にある。
-/// CommitAsync に要求の CancellationToken を渡さないのは、確定の途中で利用者の接続が切れても、確定を止めないため。
+/// 処理の中身は AccountLogic にある。ここに書くのは、次のことだけにする。
+/// - ロジックを呼び、その結果を次のロジックに渡す
+/// - トランザクションをはり、確定する
+/// - 競合したらやり直すように、ConflictRetry で囲む
+/// - 検証を通らなかったら、その結果を返す（if を使うのは、このときだけ）
+/// CommitAsync には、要求の CancellationToken を渡さない。確定の途中で利用者の接続が切れても、確定を止めないため。
 /// 返しうるエラーの code は、メソッドごとに書く。
 /// 設計は account.md、email-confirmation.md、login.md にある。
 /// </summary>
@@ -60,7 +64,7 @@ public class AccountService(
     /// <summary>
     /// 確認のメールを送り直す。前のトークンは消す。
     /// 相手がいないときも、もう確認済みのときも、いつも成功を返す。
-    /// 競合してやり直しをやめたときと、ロックの失敗のときも、メールを送らずに成功を返す。前のトークンは、消さずに残る。
+    /// 競合が続いてやり直しをやめたときと、ロックの失敗のときも、成功を返す。このとき、メールは送らず、前のトークンは残る。
     /// </summary>
     public async Task<ServiceResult> ResendConfirmationAsync(string? email, CancellationToken ct = default)
     {
@@ -75,9 +79,9 @@ public class AccountService(
             return ServiceResult<string?>.Ok(token);
         });
 
-        // メールは、くり返しの外で、確定した後に送る
-        // ・メールは取り消せない
-        // ・くり返しの中で送ると、やり直すたびに送ってしまう
+        // メールは、トランザクションを確定した後に、TryRunAsync の外で送る
+        // ・送ったメールは取り消せない
+        // ・TryRunAsync の中で送ると、やり直すたびに送ってしまう
         await accounts.SendReplacedConfirmationAsync(user, replaced);
         return ServiceResult.Success;
     }

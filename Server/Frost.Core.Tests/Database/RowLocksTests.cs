@@ -19,7 +19,7 @@ public class RowLocksTests(CoreFixture core)
         var id = await core.AddUserAsync();
 
         // ほかの接続は、行をロックする前に開いておく
-        // ・接続を開くのに数秒かかる環境だと、ロックしている側が IdleInTransactionTimeout で切られる
+        // ・ロックした後に開くと、開くのに数秒かかる環境では、待っているあいだに、ロックしている側が IdleInTransactionTimeout で切られる
         await using var adding = await OtherTransaction.BeginAsync();
         await using var locking = await OtherTransaction.BeginAsync();
 
@@ -29,11 +29,11 @@ public class RowLocksTests(CoreFixture core)
             await using var tx = await db.Database.BeginTransactionAsync();
             await RowLocks.LockUserAsync(db, user, CancellationToken.None);
 
-            // ロックしているあいだも、users を参照する行は、ほかの接続から待たずに足せる
+            // ロックしているあいだも、ほかの接続は、users を参照する行を待たずに足せる
             await adding.ExecuteAsync("SET LOCAL lock_timeout = '1s'");
             await adding.ExecuteAsync("INSERT INTO login_lockouts (user_id, failed_count) VALUES ($1, 0)", id);
 
-            // 同じ行は、ほかの接続からロックできない
+            // ほかの接続は、同じ行をロックできない
             var error = await Assert.ThrowsAsync<PostgresException>(() =>
                 locking.ExecuteAsync("SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE NOWAIT", id));
 
@@ -91,7 +91,7 @@ public class RowLocksTests(CoreFixture core)
             var error = await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() =>
                 RowLocks.LockUserAsync(db, user, CancellationToken.None));
 
-            // どのテーブルの、どの行かが、メッセージから分かる
+            // メッセージから、どのテーブルのどの行かが分かる
             Assert.Contains("users", error.Message);
             Assert.Contains(id.ToString(), error.Message);
         });

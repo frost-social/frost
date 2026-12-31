@@ -4,8 +4,8 @@ using Npgsql;
 namespace Frost.Core.Tests.Testing;
 
 /// <summary>
-/// ほかの要求の代わりに、別の接続でトランザクションを始め、SQL を送る。行をロックしたままにしたり、確定する時点を決めたりするため。
-/// CommitAsync を呼ばずに破棄すると、取り消され、ロックも外れる。
+/// ほかの要求の代わりに、別の接続でトランザクションを始めて SQL を送る。行をロックしたままにしたり、決めた時点で確定したりするのに使う。
+/// CommitAsync を呼ばずに破棄すると、更新は取り消され、ロックも外れる。
 /// </summary>
 public sealed class OtherTransaction : IAsyncDisposable
 {

@@ -4,8 +4,8 @@ using Microsoft.Extensions.Logging;
 namespace Frost.Core.Tests.Testing;
 
 /// <summary>
-/// Frost.Core が出した、警告とエラーのログをためておく。失敗しても成功を返す処理が、失敗していないかを確かめるため。
-/// During の operation の中（AsyncLocal で、同じ非同期の流れ）のログだけをためるので、並べて動くほかのテストのログは混ざらない。
+/// Frost.Core が出した警告とエラーのログをためておく。失敗しても成功を返す処理が、失敗していなかったかを確かめるのに使う。
+/// ためるのは、During に渡した operation の中で出たログだけ。AsyncLocal で見分けるので、同時に動くほかのテストのログは混ざらない。
 /// </summary>
 public sealed class CapturingLogs : ILoggerProvider
 {

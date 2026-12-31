@@ -15,7 +15,7 @@ public class SessionAuthenticator(FrostDbContext db, SessionLogic sessions, ILog
     /// <summary>
     /// トークンのセッションを探す。なければ、または期限が切れていれば null。
     /// 前に延ばしてから SessionLogic.RefreshInterval（1 時間）がたっていれば、期限を延ばし、Extended を true にして返す。
-    /// ロックを待つ上限に達したか、デッドロックで取り消されたときは、延ばさずに、Extended を false にして返す。
+    /// ロックを待つ上限に達したときと、デッドロックで取り消されたときは、期限を延ばさずに、Extended を false にして返す。
     /// ほとんどの要求では何も書き換えないので、延ばすときだけトランザクションをはる。
     /// </summary>
     public async Task<(Session? Session, bool Extended)> AuthenticateAsync(string? token, CancellationToken ct = default)
@@ -36,9 +36,9 @@ public class SessionAuthenticator(FrostDbContext db, SessionLogic sessions, ILog
         }
         catch (Exception e) when (LockFailures.IsLockFailure(e))
         {
-            // 延ばせなくても、ログイン中として返す
-            // ・セッションが期限内であることは確かめてあり、期限は、次の要求でまた延ばそうとする
-            // ・延ばす処理は行を追跡しないので、失敗しても、同じ要求の後の処理が、同じ FrostDbContext を使える
+            // 期限を延ばせなくても、ログイン中として返す
+            // ・セッションが期限内であることは、もう確かめてある。期限は、次の要求でまた延ばそうとする
+            // ・この後も、同じ要求の中で、同じ FrostDbContext を使ってよい。期限を延ばす処理は行を追跡しないので、保存できなかった変更が残らない
             logger.LogWarning(e, "セッションの期限を延ばせませんでした。ユーザー: {UserId}", session.UserId);
             return (session, false);
         }

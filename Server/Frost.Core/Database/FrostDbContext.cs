@@ -18,9 +18,9 @@ public class FrostDbContext(DbContextOptions<FrostDbContext> options) : DbContex
     public DbSet<LoginLockout> LoginLockouts => Set<LoginLockout>();
 
     /// <summary>
-    /// ロックが外れるのを待つ時間の上限。待つたびに 0 から数え、過ぎたら、待っている側の命令がエラーになる。
-    /// 行をロックしている時間は、ふだん 10 ミリ秒もないので、これだけ待っても外れなければ、異常とみなせる。
-    /// デッドロックは PostgreSQL が約 1 秒で見つけるので、それより長くする。短いと、見つける前に時間切れになる。
+    /// ロックが外れるのを待つ時間の上限。待つたびに 0 から数える。上限を過ぎると、待っている側の命令がエラーになる。
+    /// 行をロックしている時間は、ふだん 10 ミリ秒もない。上限まで待っても外れなければ、異常とみなせる。
+    /// PostgreSQL は、デッドロックを約 1 秒で見つける。上限をそれより短くすると、デッドロックを見つける前に時間切れになる。
     /// </summary>
     public static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(5);
 

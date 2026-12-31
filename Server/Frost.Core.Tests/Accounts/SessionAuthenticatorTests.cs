@@ -116,12 +116,12 @@ public class SessionAuthenticatorTests(CoreFixture core)
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains(userId.ToString(), log.Message);
 
-        // 同じ要求の後の処理は、同じ FrostDbContext で更新できる
+        // 期限を延ばせなかった後も、同じ要求の中で、同じ FrostDbContext を使って更新できる
         var db = scope.ServiceProvider.GetRequiredService<FrostDbContext>();
         (await db.Users.SingleAsync(u => u.Id == userId)).Bio = "changed";
         Assert.Equal(1, await db.SaveChangesAsync());
 
-        // ロックが外れていれば、次の要求で延ばす
+        // ロックが外れた後の要求では、期限を延ばす
         Assert.True((await Find(token)).Extended);
     }
 

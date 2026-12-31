@@ -11,7 +11,7 @@ namespace Frost.Core.Tests.Database;
 
 /// <summary>
 /// 競合したときに、検証からやり直す処理（ConflictRetry）を確かめる。
-/// 実際に行の版が違ったときのほかは、渡す処理の中で例外を投げて、競合やロックの失敗の代わりにする。
+/// 最初のテストだけは、実際に行を書き換えて競合させる。ほかのテストで競合やロックの失敗が要るときは、渡す処理の中で例外を投げて代わりにする。
 /// 設計は data-consistency.md にある。
 /// </summary>
 [Collection(CoreCollection.Name)]
@@ -32,7 +32,7 @@ public class ConflictRetryTests(CoreFixture core)
             attempts++;
             var user = await db.Users.SingleAsync(u => u.Id == id);
 
-            // 1 回目だけ、読んだ後に、ほかの要求が行を書き換える
+            // 1 回目だけ、行を読んだ後に、ほかの要求がその行を書き換える
             if (attempts == 1) await ChangeBio(id, "changed");
 
             await using var tx = await db.Database.BeginTransactionAsync();
@@ -44,7 +44,7 @@ public class ConflictRetryTests(CoreFixture core)
         Assert.Equal(2, attempts);
         Assert.Equal("changed", result!.Value);
 
-        // どの処理の、どの行かと、何回目で、やり直すかどうかが、ログから分かる
+        // ログから、競合した処理と行、何回目か、やり直すかどうかが分かる
         var line = Assert.Single(logs);
         Assert.Equal(LogLevel.Warning, line.Level);
         Assert.Contains(nameof(行の版が違ったら_行を読み直してやり直す), line.Message);
@@ -178,7 +178,7 @@ public class ConflictRetryTests(CoreFixture core)
             var line = Assert.Single(logs, l => l.Level == LogLevel.Error);
             Assert.Same(error, line.Exception);
 
-            // 保存できなかった変更が残っていない
+            // 保存できなかった変更が、FrostDbContext に残っていない
             Assert.Empty(db.ChangeTracker.Entries());
         });
     }
@@ -220,7 +220,7 @@ public class ConflictRetryTests(CoreFixture core)
                 await Assert.ThrowsAsync<InvalidOperationException>(() => retry.RunAsync(Succeed));
             }
 
-            // 終わった後なら、続けてもう一度使える
+            // 前の処理が終わった後なら、くり返し使える
             Assert.True((await retry.RunAsync(Succeed)).Succeeded);
             Assert.True((await retry.RunAsync(Succeed)).Succeeded);
         });

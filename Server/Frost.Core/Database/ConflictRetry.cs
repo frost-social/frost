@@ -6,37 +6,37 @@ using Microsoft.Extensions.Logging;
 namespace Frost.Core.Database;
 
 /// <summary>
-/// 検証から確定までの処理を受け取り、競合したら、検証からやり直す。
-/// 競合は、検証で読んだ行を、更新するまでのあいだに、ほかの要求が書き換えていて、行の版が違ったこと（DbUpdateConcurrencyException）。
-/// 行の版を比べるサービスのメソッドで、全体を 1 回だけ囲む。渡す処理には、次の決まりがある。
-/// - 使う行は、処理の中で読む。外で読んだ行は、やり直すときに追跡から外れる
-/// - メールの送信のような取り消せないことは、処理の外で行う。やり直すと、2 回行ってしまう
+/// 検証から確定までの処理を受け取って行い、競合したら検証からやり直す。
+/// 競合とは、検証で読んだ行を、更新する前にほかの要求が書き換えていて、行の版が違ったこと（DbUpdateConcurrencyException）。
+/// 行の版を比べるサービスのメソッドで、検証から確定までを 1 回だけ囲む。渡す処理では、次のことを守る。
+/// - 使う行は、渡す処理の中で読む。外で読んだ行は、やり直すときに追跡から外れてしまう
+/// - メールの送信のように取り消せないことは、渡す処理の外で行う。中で行うと、やり直したときに 2 回行ってしまう
 /// 設計は data-consistency.md にある。
 /// </summary>
 public class ConflictRetry(FrostDbContext db, TimeProvider time, ILogger<ConflictRetry> logger)
 {
-    /// <summary>最初の 1 回を含めて、処理を行う回数の上限。速いのに競合し続けるときに、負荷をかけ続けないため。</summary>
+    /// <summary>処理を行う回数の上限。最初の 1 回も数える。すぐに終わる処理が競合し続けたときに、負荷をかけ続けないため。</summary>
     internal const int MaxAttempts = 10;
 
     /// <summary>
-    /// 競合したときに、始めてからこの時間がたっていたら、やり直さない。データベースが遅いときに、利用者を長く待たせないため。
-    /// 動いている途中の処理は止めないので、この時間を過ぎても、その回が成功すれば成功を返す。
+    /// 始めてからこの時間がたった後に競合したら、もうやり直さない。データベースが遅いときに、利用者を長く待たせないため。
+    /// 時間を見るのは、競合したときだけ。途中の処理は止めないので、この時間を過ぎていても、成功すれば成功を返す。
     /// </summary>
     internal static readonly TimeSpan MaxElapsed = TimeSpan.FromSeconds(5);
 
     private bool running;
 
     /// <summary>
-    /// 競合しなくなるまで action を行い、その結果を返す。
-    /// MaxAttempts か MaxElapsed に達したら、やり直しをやめ、競合の例外をそのまま投げる。ほかの例外は、やり直さずに投げる。
-    /// operation は、ログに出すための、呼んだメソッドの名前。渡さなくても自動で入る。
+    /// action を行い、その結果を返す。競合したら、競合しなくなるまでやり直す。
+    /// MaxAttempts か MaxElapsed に達したら、やり直しをやめて、競合の例外をそのまま投げる。ほかの例外が出たときは、やり直さずにそのまま投げる。
+    /// operation は、ログに出すメソッドの名前。渡さなければ、RunAsync を呼んだメソッドの名前が自動で入る。
     /// </summary>
     internal async Task<ServiceResult<T>> RunAsync<T>(
         Func<Task<ServiceResult<T>>> action, [CallerMemberName] string operation = "")
     {
-        // トランザクションの中から呼ぶことと、二重に囲むことを、例外にする
-        // ・どちらも、取り消す範囲とやり直す範囲がずれる
-        // ・検証の途中で二重に囲むと、まだトランザクションがないので、running も見る
+        // トランザクションの中から呼ばれたときと、二重に囲まれたときは、例外にする
+        // ・どちらも、取り消す範囲とやり直す範囲がずれてしまう
+        // ・検証の途中で二重に囲まれたときは、まだトランザクションがない。それにも気づけるよう、running も見る
         if (running || db.Database.CurrentTransaction is not null)
         {
             throw new InvalidOperationException("ConflictRetry は、トランザクションの外で、全体を 1 回だけ囲む。");
@@ -64,9 +64,9 @@ public class ConflictRetry(FrostDbContext db, TimeProvider time, ILogger<Conflic
                     if (givesUp) throw;
                 }
 
-                // 追跡している行を忘れさせ、検証で読み直す
-                // ・忘れさせないと、一度読んだ行は、読み直しても前の値のまま返る
-                // ・保存できなかった変更も残り、次の SaveChangesAsync で保存しようとする
+                // 追跡している行を忘れさせ、次の検証で読み直せるようにする
+                // ・忘れさせないと、行を読み直しても、前に読んだ値が返る
+                // ・忘れさせないと、保存できなかった変更も残り、次の SaveChangesAsync で保存しようとする
                 db.ChangeTracker.Clear();
             }
         }
@@ -77,8 +77,8 @@ public class ConflictRetry(FrostDbContext db, TimeProvider time, ILogger<Conflic
     }
 
     /// <summary>
-    /// RunAsync と同じように行う。ただし、やり直しをやめたときと、ロックの失敗（LockFailures）のときは、例外を投げずにログに残し、null を返す。
-    /// どちらのときも、更新はすべて取り消されている。
+    /// RunAsync と同じように処理を行う。ただし、やり直しをやめたときと、ロックの失敗（LockFailures）のときは、例外を投げない。ログに残して、null を返す。
+    /// null を返したときは、更新はすべて取り消されている。
     /// </summary>
     internal async Task<ServiceResult<T>?> TryRunAsync<T>(
         Func<Task<ServiceResult<T>>> action, [CallerMemberName] string operation = "")
@@ -92,7 +92,7 @@ public class ConflictRetry(FrostDbContext db, TimeProvider time, ILogger<Conflic
             logger.LogError(e, "更新できませんでした。処理: {Operation}", operation);
 
             // 追跡している行を忘れさせる
-            // ・保存できなかった変更が残っていると、同じ要求の後の SaveChangesAsync で保存しようとする
+            // ・忘れさせないと、保存できなかった変更を、同じ要求の後の SaveChangesAsync で保存しようとする
             db.ChangeTracker.Clear();
             return null;
         }

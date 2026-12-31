@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 namespace Frost.Core.Tests.Testing;
 
 /// <summary>
-/// 決めた文字列を含む命令を、データベースに送る前に、失敗させるか、ほかの操作を割り込ませる。
-/// operation の中（AsyncLocal で、同じ非同期の流れ）だけで効くので、並べて動くほかのテストには影響しない。
+/// 決めた文字列を含む命令をデータベースに送る前に、失敗させたり、ほかの操作を割り込ませたりする。
+/// 効くのは、渡した operation の中だけ。AsyncLocal で見分けるので、同時に動くほかのテストには影響しない。
 /// </summary>
 public class CommandHooks : DbCommandInterceptor
 {
@@ -24,7 +24,7 @@ public class CommandHooks : DbCommandInterceptor
 
     /// <summary>
     /// operation の中で、text を含む命令を送る前に、毎回 interrupt を行う。
-    /// 検証と更新のあいだに、ほかの要求が割り込んだ状態を作るため。interrupt では、text を含む命令を送らない。
+    /// 検証と更新のあいだに、ほかの要求が割り込んだ状態を作るのに使う。interrupt の中では、text を含む命令を送らない。
     /// </summary>
     public async Task InterruptDuring(string text, Func<Task> interrupt, Func<Task> operation)
     {

@@ -56,7 +56,7 @@ public class AccountServiceTests(CoreFixture core)
     {
         var (userName, _) = await RegisterConfirmed();
 
-        // パスワードを確かめた後、users の行をロックする直前に、ほかの要求がパスワードを変えた状態を作る
+        // パスワードを確かめてから users の行をロックするまでのあいだに、ほかの要求がパスワードを変えた状態を作る
         var changed = false;
         async Task ChangePassword()
         {
@@ -228,7 +228,7 @@ public class AccountServiceTests(CoreFixture core)
         await Register(userName, email);
         var token = core.Emails.ConfirmationToken(email);
 
-        // 送り直す相手を探した後、users の行をロックする直前に、確認が済んだ状態を作る
+        // 送り直す相手を探してから users の行をロックするまでのあいだに、メールアドレスの確認が済んだ状態を作る
         await core.Commands.InterruptDuring("FOR NO KEY UPDATE",
             async () => Assert.True((await Confirm(token)).Succeeded),
             () => Resend(email));
@@ -243,7 +243,7 @@ public class AccountServiceTests(CoreFixture core)
         var (userName, email) = NewUser();
         await Register(userName, email);
 
-        // 2 回目までは、ロックする直前に、ほかの要求が users の行を書き換える
+        // 1 回目と 2 回目は、ロックする直前に、ほかの要求が users の行を書き換える
         var changes = 0;
         await core.Commands.InterruptDuring("FOR NO KEY UPDATE", async () =>
         {
@@ -386,8 +386,8 @@ public class AccountServiceTests(CoreFixture core)
     }
 
     /// <summary>
-    /// 送り直しを、更新できない状態（arrange）で呼び、成功を返し、メールを送らず、前のトークンが残ることを確かめる。
-    /// 成功を返すので、失敗したことは、エラーのログに残るユーザーの id で分かるようにしてある。それも確かめる。
+    /// 更新できない状態（arrange で作る）でメールを送り直し、成功が返ること、メールを送らないこと、前のトークンが残ることを確かめる。
+    /// 成功が返るので、失敗したことは結果からは分からない。そのため、エラーのログにユーザーの id が残ることも確かめる。
     /// </summary>
     private async Task AssertResendGivesUp(string userName, string email, Func<Func<Task>, Task> arrange)
     {
@@ -403,9 +403,9 @@ public class AccountServiceTests(CoreFixture core)
 
     /// <summary>
     /// operation が、ほかの行より先に users の行をロックすることを確かめる。
-    /// 別の接続が、先に users の行をロックし、operation が待ち始めてから、updateChild で同じユーザーのほかの行を更新する。
+    /// 先に、別の接続で users の行をロックしておく。operation がそのロックを待ち始めたら、別の接続のほうで、同じユーザーのほかの行を更新する（updateChild）。
     /// operation がほかの行を先にロックしていると、互いに待ち合ってデッドロックになり、どちらかが失敗する。
-    /// 失敗しても成功を返す処理もあるので、警告とエラーのログが出ていないことも見る。
+    /// 失敗しても成功を返す処理もあるので、警告とエラーのログが出ていないことも確かめる。
     /// </summary>
     private async Task AssertLocksUserFirst(string userName, string updateChild, Func<Task> operation)
     {

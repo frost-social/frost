@@ -75,7 +75,7 @@ public class ErrorHandlingTests(FrostAppFactory factory)
     {
         var user = await RegisterConfirmed();
 
-        // 何度やり直しても、保存の途中で、行の版が違ったことにする
+        // 何度やり直しても、保存するときに行の版が違うようにする
         var errors = new ErrorLogs();
         var client = factory.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
         {
