@@ -253,6 +253,8 @@ public class AccountLogic(
         // ・sessions に行を足すときも、外部キーの確かめで users の行がロックされる
         await RowLocks.LockUserAsync(db, user, ct);
 
+        // 失敗の回数を 0 に戻す。ログインがロックされていれば、書き換えない
+        // ・login_lockouts の行は、ほかの人がログインに失敗しても変わる。行の版を比べると、ロックされていなくても競合するので、条件で確かめる
         var now = time.GetUtcNow();
         var reset = await db.LoginLockouts
             .Where(f => f.UserId == user.Id && (f.LockoutEnd == null || f.LockoutEnd <= now))

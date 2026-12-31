@@ -38,6 +38,7 @@ public class SessionAuthenticator(FrostDbContext db, SessionLogic sessions, ILog
         {
             // 延ばせなくても、ログイン中として返す
             // ・セッションが期限内であることは確かめてあり、期限は、次の要求でまた延ばそうとする
+            // ・延ばす処理は行を追跡しないので、失敗しても、同じ要求の後の処理が、同じ FrostDbContext を使える
             logger.LogWarning(e, "セッションの期限を延ばせませんでした。ユーザー: {UserId}", session.UserId);
             return (session, false);
         }

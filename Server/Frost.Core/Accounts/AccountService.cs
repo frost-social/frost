@@ -85,7 +85,6 @@ public class AccountService(
     /// <summary>
     /// ユーザー名かメールアドレス、パスワードで、ログインする。成功したら、セッションを作り、入口が利用者に渡すトークンを返す。
     /// 失敗の回数を 0 に戻すことと、セッションを作ることは、1 つのトランザクションで保存し、片方だけが保存されることはない。
-    /// ユーザーがいないときも、パスワードが違うときと同じエラーを返し、同じハッシュの計算をする。
     /// エラー: invalid_credentials、locked_out、email_not_confirmed。
     /// </summary>
     public async Task<ServiceResult<string>> LoginAsync(
