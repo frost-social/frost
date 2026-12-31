@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Diagnostics;
 namespace Frost.Web.Bff.Common;
 
 /// <summary>
-/// サービスの結果が返らないエラー（ログインしていない、壊れた要求、ない URL、ほかの要求との重なり、予期しない例外）も、
+/// サービスの結果が返らないエラー（ログインしていない、壊れた要求、ない URL、予期しない例外）も、
 /// サービスのエラーと同じ errors の形で返す。画面が、どのエラーも同じ読み方で扱えるようにするため。
 /// API ごとには書かず、ここで Frost.Web.Bff のすべての API に付ける。開発環境でも、本番環境と同じ形にする。
 /// 設計は server-architecture.md にある。
@@ -31,10 +31,9 @@ public static class ErrorHandling
     {
         app.UseExceptionHandler(new ExceptionHandlerOptions
         {
-            // 壊れた要求と、ほかの要求との重なりは、エラーとしてログに出さない
+            // 壊れた要求は、エラーとしてログに出さない
             // ・サーバーの不具合ではない
-            SuppressDiagnosticsCallback = c => c.Exception is BadHttpRequestException
-                || CommonErrors.FromException(c.Exception) is not null,
+            SuppressDiagnosticsCallback = c => c.Exception is BadHttpRequestException,
         });
 
         // 本文のないまま返ろうとしたエラーに、Problem Details の本文を付ける。ログインの要る API を、ログインせずに呼んだときの 401 など
@@ -72,14 +71,6 @@ public static class ErrorHandling
             if (exception is BadHttpRequestException { StatusCode: StatusCodes.Status400BadRequest })
             {
                 await ErrorResponse.Create(StatusCodes.Status400BadRequest, [InvalidRequest]).ExecuteAsync(http);
-                return true;
-            }
-
-            // ほかの要求との重なりのような、ServiceError として返す例外は、そのエラーの返事にする
-            // ・トランザクションはもう取り消されている
-            if (CommonErrors.FromException(exception) is { } known)
-            {
-                await ErrorResponse.From(ServiceResult.Failed(known)).ExecuteAsync(http);
                 return true;
             }
 

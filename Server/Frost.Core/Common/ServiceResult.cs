@@ -1,5 +1,3 @@
-using Microsoft.EntityFrameworkCore;
-
 namespace Frost.Core.Common;
 
 /// <summary>
@@ -70,29 +68,5 @@ public sealed class ServiceResult<T> : ServiceResult
         }
 
         return new ServiceResult<T>(default, errors);
-    }
-}
-
-/// <summary>どの機能でも使うエラー。</summary>
-public static class CommonErrors
-{
-    /// <summary>
-    /// 検証してから更新するまでのあいだに、ほかの要求が同じデータを書き換えていた。利用者がやり直せば通ることが多い。
-    /// </summary>
-    public static readonly ServiceError Conflict =
-        new("conflict", "The data was changed by another operation. Please try again.");
-
-    /// <summary>
-    /// サービスから出た例外が、ServiceError として返すものなら、そのエラーを返す。予期しない失敗なら null。
-    /// 入口は、例外を受け取ったら、これで ServiceError に変えられるかを見る。どの例外をどう扱うかを、入口に EF Core の例外の型を書かずに済むようにするため。
-    /// </summary>
-    public static ServiceError? FromException(Exception exception)
-    {
-        return exception switch
-        {
-            // 読んでから保存するまでのあいだに、ほかの要求が同じ行を書き換えていた（行の版の食い違い）
-            DbUpdateConcurrencyException => Conflict,
-            _ => null,
-        };
     }
 }

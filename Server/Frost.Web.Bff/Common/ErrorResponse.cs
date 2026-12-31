@@ -26,7 +26,6 @@ public static class ErrorResponse
     {
         ["invalid_credentials"] = StatusCodes.Status401Unauthorized,
         ["email_not_confirmed"] = StatusCodes.Status403Forbidden,
-        ["conflict"] = StatusCodes.Status409Conflict,
         ["locked_out"] = StatusCodes.Status429TooManyRequests,
     };
 
