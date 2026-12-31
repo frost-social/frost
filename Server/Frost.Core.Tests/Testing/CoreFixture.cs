@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Frost.Core.Database;
+using Frost.Core.Database.Entities;
 using Frost.Core.Mail;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -69,6 +70,28 @@ public class CoreFixture : IAsyncLifetime
     {
         await using var scope = Services.CreateAsyncScope();
         await operation(scope.ServiceProvider.GetRequiredService<T>());
+    }
+
+    /// <summary>ユーザーを、login_lockouts の行を付けずに 1 人保存し、id を返す。ログインはできない。</summary>
+    public Task<Guid> AddUserAsync()
+    {
+        return Run<FrostDbContext, Guid>(async db =>
+        {
+            var name = $"t_{Guid.NewGuid().ToString("N")[..12]}";
+            var user = new User
+            {
+                UserName = name,
+                NormalizedUserName = name,
+                Email = $"{name}@example.com",
+                NormalizedEmail = $"{name}@example.com",
+                PasswordHash = "unused",
+                CreatedAt = DateTimeOffset.UtcNow,
+            };
+
+            db.Users.Add(user);
+            await db.SaveChangesAsync();
+            return user.Id;
+        });
     }
 
     public async Task InitializeAsync()
