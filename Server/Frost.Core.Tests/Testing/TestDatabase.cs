@@ -9,14 +9,16 @@ namespace Frost.Core.Tests.Testing;
 
 /// <summary>
 /// テストで使うデータベース。開発用の PostgreSQL の中に、テスト専用のデータベースを作って使う。
-/// 開発用のデータベース（frost）のデータを変えないため。接続の設定は、アプリと同じく appsettings.Development.json と .env から読む。
+/// 開発用のデータベース（frost）は使わない。使うと、開発用のデータが、テストで変わってしまう。
+/// 接続の設定は、アプリと同じく appsettings.Development.json と .env から読む。
 /// Frost.Web.Bff.Tests でも、このファイルをそのまま使う。
 /// </summary>
 public static class TestDatabase
 {
     /// <summary>
-    /// テストのプロジェクトごとに、別のデータベースを使う。dotnet test はプロジェクトを並べて動かし、
-    /// それぞれが始めにデータベースを作り直すため。
+    /// database という名前のデータベースにつなぐ、接続文字列を作る。
+    /// 名前は、テストのプロジェクトごとに変える。dotnet test はプロジェクトを並べて動かし、それぞれが始めにデータベースを作り直す。
+    /// 同じ名前にすると、ほかのプロジェクトが使っているデータベースを消してしまう。
     /// </summary>
     public static string ConnectionString(string database)
     {
@@ -48,8 +50,8 @@ public static class TestDatabase
 
         var configuration = new ConfigurationBuilder()
             .AddJsonFile(Path.Combine(bffDir, "appsettings.Development.json"), optional: false)
-            // .env を、ExclusionFilters.None を指定して読む（Program.cs と同じ）
-            // ・PhysicalFileProvider は、既定では . で始まる名前のファイルを見ないので、そのままでは .env が「ない」ことになる
+            // .env を、INI ファイルとして読む（Program.cs と同じ）
+            // ・ExclusionFilters.None を指定する。指定しないと、PhysicalFileProvider は . で始まる名前のファイルを除くので、.env がないことになる
             .AddIniFile(new PhysicalFileProvider(repoRoot, ExclusionFilters.None), ".env", optional: true, reloadOnChange: false)
             .Build();
 

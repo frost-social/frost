@@ -13,7 +13,7 @@ namespace Frost.Core.Accounts;
 public class SessionAuthenticator(FrostDbContext db, SessionLogic sessions, ILogger<SessionAuthenticator> logger)
 {
     /// <summary>
-    /// トークンのセッションを探す。なければ、または期限が切れていれば null。
+    /// トークンのセッションを探す。ないときと、期限が切れているときは、null を返す。
     /// 前に延ばしてから SessionLogic.RefreshInterval（1 時間）がたっていれば、期限を延ばし、Extended を true にして返す。
     /// ロックを待つ上限に達したときと、デッドロックで取り消されたときは、期限を延ばさずに、Extended を false にして返す。
     /// ほとんどの要求では何も書き換えないので、延ばすときだけトランザクションをはる。

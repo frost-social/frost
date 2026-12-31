@@ -122,7 +122,7 @@ public class AccountFlowTests(FrostAppFactory factory)
         Assert.Equal(HttpStatusCode.NoContent, (await SendWithCookie(client, HttpMethod.Post, "/web/account/logout", cookie)).StatusCode);
 
         // Cookie を消さずに持っていても使えない
-        // ・サーバーのセッションが消えている
+        // ・ログアウトしたときに、サーバーのセッションが消えている
         Assert.Equal(HttpStatusCode.Unauthorized, (await SendWithCookie(client, HttpMethod.Get, "/web/account/me", cookie)).StatusCode);
     }
 
@@ -234,7 +234,7 @@ public class AccountFlowTests(FrostAppFactory factory)
         return client.SendAsync(request);
     }
 
-    /// <summary>期限を前に延ばしてから 2 時間たったことにする。</summary>
+    /// <summary>最後に期限を延ばした時刻を、2 時間前に書き換える。次の要求で、期限が延びる。</summary>
     private async Task MakeSessionOld(string userName)
     {
         using var scope = factory.Services.CreateScope();
@@ -245,7 +245,7 @@ public class AccountFlowTests(FrostAppFactory factory)
         Assert.Equal(1, updated);
     }
 
-    /// <summary>状態コードと、errors にエラーが 1 つだけ並び、その code と英語のメッセージがあることを確かめる。</summary>
+    /// <summary>状態コードと、errors に code のエラーが 1 つだけあることを確かめる。そのエラーに message があり、field がないことも確かめる。</summary>
     private static async Task AssertProblem(HttpResponseMessage response, HttpStatusCode status, string code)
     {
         Assert.Equal(status, response.StatusCode);

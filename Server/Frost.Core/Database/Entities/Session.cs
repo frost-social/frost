@@ -14,12 +14,15 @@ public class Session
 
     public required byte[] TokenHash { get; set; }
 
-    /// <summary>「ログインしたままにする」を選んだか。期限を延ばすときに、Cookie も渡し直すかを決めるのに使う。ブラウザは Cookie の期限を送ってこないので、サーバーで保存しておく。</summary>
+    /// <summary>
+    /// 「ログインしたままにする」を選んだか。期限を延ばすときに、Cookie も渡し直すかを決めるのに使う。
+    /// ブラウザは、Cookie の期限を送ってこない。そのため、Cookie に期限を付けたかどうかを、サーバーで保存しておく。
+    /// </summary>
     public bool Persistent { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset ExpiresAt { get; set; }
 
-    /// <summary>最後に期限を延ばした時刻。毎回は書き込まないよう、ここから SessionLogic.RefreshInterval（1 時間）がたったときだけ延ばす。</summary>
+    /// <summary>最後に期限を延ばした時刻。この時刻から SessionLogic.RefreshInterval（1 時間）がたったときだけ、期限を延ばす。</summary>
     public DateTimeOffset RefreshedAt { get; set; }
 }

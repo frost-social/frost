@@ -6,7 +6,7 @@ namespace Frost.Core.Accounts;
 
 /// <summary>
 /// メールアドレスの確認やセッションに使うトークン。
-/// 利用者に渡すのはトークンそのもの、データベースに保存するのは SHA-256 のハッシュ。
+/// 利用者にはトークンそのものを渡し、データベースには SHA-256 のハッシュだけを保存する。
 /// 設計は account.md にある。
 /// </summary>
 public static class SecretToken
@@ -19,7 +19,7 @@ public static class SecretToken
         return Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(Size));
     }
 
-    /// <summary>データベースに保存する、または探すときのハッシュ。</summary>
+    /// <summary>トークンのハッシュを作る。データベースに保存するときと、トークンから行を探すときに使う。</summary>
     public static byte[] Hash(string token)
     {
         return SHA256.HashData(Encoding.UTF8.GetBytes(token));

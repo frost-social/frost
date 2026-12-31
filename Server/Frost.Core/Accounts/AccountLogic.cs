@@ -30,12 +30,12 @@ public class AccountLogic(
     TimeProvider time,
     ILogger<AccountLogic> logger)
 {
-    /// <summary>メールの送信を打ち切るまでの時間。メールのサーバーが応えないときに、利用者を待たせ続けないため。</summary>
+    /// <summary>メールの送信を打ち切るまでの時間。打ち切らないと、メールのサーバーが応えないときに、利用者を待たせ続けてしまう。</summary>
     private static readonly TimeSpan EmailSendTimeout = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// 登録の入力を確かめる。入力の決まり（AccountRules.Validate）に合わないエラーと、重複を、入力欄ごとにすべて集めて返す。
-    /// エラーがなければ、パスワードのハッシュまで作る。時間のかかるハッシュの計算を、トランザクションの外で済ませるため。
+    /// 登録の入力を確かめ、すべての入力欄のエラーを集めて返す。確かめるのは、入力の決まり（AccountRules.Validate）に合うかと、重複していないか。
+    /// エラーがなければ、パスワードのハッシュも作る。ハッシュの計算には時間がかかるので、トランザクションの外で済ませる。
     /// </summary>
     internal async Task<ServiceResult<RegisterInput>> ValidateRegisterAsync(
         string? userName, string? email, string? password, CancellationToken ct)
@@ -111,7 +111,7 @@ public class AccountLogic(
         return ServiceResult<Registered>.Ok(new Registered(user, token));
     }
 
-    /// <summary>トークンの確認の行を探す。リンクが正しくないか、期限が切れていれば invalid_token。</summary>
+    /// <summary>トークンに当たる email_confirmations の行を探す。行がないときと、期限が切れているときは、invalid_token を返す。</summary>
     internal async Task<ServiceResult<EmailConfirmation>> ValidateConfirmEmailAsync(string? token, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(token))
@@ -131,8 +131,8 @@ public class AccountLogic(
 
     /// <summary>
     /// メールアドレスを確認済みにする。検証の後に、送り直しでトークンが消されていたら、invalid_token を返す。
-    /// リンクをもう一度開いてもエラーにならないよう、使ったトークンは消さず、期限まで残す。
-    /// 同じリンクを同時に開いても、どちらも成功するよう、行の版は比べずに、ExecuteUpdateAsync で確認済みにする。
+    /// 使ったトークンは消さず、期限まで残す。消すと、同じリンクをもう一度開いたときに、エラーになってしまう。
+    /// 行の版は比べずに、ExecuteUpdateAsync で更新する。版を比べると、同じリンクを同時に開いたときに、片方が競合してしまう。
     /// </summary>
     internal async Task<ServiceResult> ConfirmEmailAsync(EmailConfirmation confirmation, CancellationToken ct)
     {
@@ -144,8 +144,8 @@ public class AccountLogic(
     }
 
     /// <summary>
-    /// 確認のメールを送り直す相手を探す。いないか、もう確認済みなら null。
-    /// 相手がいなくても、エラーにはしない。
+    /// 確認のメールを送り直す相手を探す。
+    /// 相手がいないときと、もう確認済みのときは、エラーにせずに null を返す。
     /// </summary>
     internal async Task<User?> FindUnconfirmedUserAsync(string? email, CancellationToken ct)
     {
@@ -179,7 +179,7 @@ public class AccountLogic(
 
     /// <summary>
     /// ユーザー名かメールアドレス、パスワードで、ログインしてよいかを確かめる。
-    /// パスワードが違えば、検証を通らない結果を返す前に、失敗の回数を数える（RecordFailedLoginAsync）。パスワードが違うとき以外は、データベースを更新しない。
+    /// パスワードが違えば、失敗の回数を数えてから（RecordFailedLoginAsync）、検証を通らない結果を返す。データベースを更新するのは、このときだけ。
     /// ユーザーがいないときも、ハッシュの計算をする。email_not_confirmed は、パスワードが正しいときだけ返す。
     /// </summary>
     internal async Task<ServiceResult<LoginValidation>> ValidateLoginAsync(
@@ -212,7 +212,7 @@ public class AccountLogic(
             return ServiceResult<LoginValidation>.Failed(InvalidCredentials);
         }
 
-        // ロックされているかを、パスワードより先に確かめる
+        // ログインがロックされているかを、パスワードより先に確かめる
         var lockoutEnd = await db.LoginLockouts
             .Where(f => f.UserId == user.Id)
             .Select(f => f.LockoutEnd)
@@ -239,7 +239,7 @@ public class AccountLogic(
     }
 
     /// <summary>
-    /// ログインに成功したことを保存する。失敗の回数を 0 に戻す。前の回数で保存したハッシュだったときは、今の回数で作り直したハッシュに書き換える。
+    /// ログインに成功したことを保存する。ログインの失敗の回数を 0 に戻し、検証でパスワードのハッシュを作り直していれば、そのハッシュに書き換える。
     /// 検証の後に、ほかの要求のログインの失敗でロックされていたら、何も書き換えずに locked_out を返す。
     /// 検証してから呼ぶまでのあいだに users の行が変わっていたら、DbUpdateConcurrencyException を投げる。
     /// トランザクションの中で、ほかの更新より先に呼ぶ。
@@ -275,10 +275,11 @@ public class AccountLogic(
     }
 
     /// <summary>
-    /// ログインの失敗を数え、MaxFailedLogins（5 回）に届いたら、ログインをロックする。返すエラーは、ロックしたら locked_out、そうでなければ invalid_credentials。
-    /// パスワードが違うと分かった検証の中で、トランザクションの外から呼ぶので、回数を足すこととロックすることの片方だけが保存されないよう、1 つの SQL で書く。
-    /// 同時に何度も失敗しても数え漏れないよう、読んで足すのではなく、データベースの中で 1 を足す。
-    /// 検証の後に、ほかの要求のログインの失敗でロックされていたら、数えずに locked_out を返す。
+    /// ログインの失敗を数え、MaxFailedLogins（5 回）に届いたら、ログインをロックする。
+    /// ロックしたときは locked_out を、ロックしていないときは invalid_credentials を返す。
+    /// ロックされていないことを検証で確かめた後に、ほかの要求のログインの失敗でロックされていたら、数えずに locked_out を返す。
+    /// 回数を足す更新と、ロックする更新は、1 つの SQL で書く。このメソッドはトランザクションの外で動くので、分けて書くと、片方だけが保存されることがある。
+    /// 1 を足す計算は、データベースの中で行う。読んだ回数に 1 を足して保存すると、同時に失敗したときに、数え漏れることがある。
     /// </summary>
     private async Task<ServiceError> RecordFailedLoginAsync(User user, CancellationToken ct)
     {
@@ -324,8 +325,9 @@ public class AccountLogic(
 
     /// <summary>
     /// 確認のメールを送る。送れなくても例外は投げず、ログに残す。登録は済んでいて、後から送り直せるため。
-    /// 利用者の接続が切れても送信をやめないよう、要求の CancellationToken は受け取らない。
-    /// メールの送信は取り消せないので、トランザクションを確定した後に呼ぶ。送る相手かトークンが null なら、何もしない。
+    /// 送る相手かトークンが null なら、何もしない。
+    /// 要求の CancellationToken は受け取らない。受け取ると、利用者の接続が切れたときに、送信も止まってしまう。
+    /// トランザクションを確定した後に呼ぶ。確定する前に送ると、確定に失敗したときに、送ったメールを取り消せない。
     /// </summary>
     internal async Task SendConfirmationAsync(User? user, string? token)
     {
@@ -358,7 +360,7 @@ public class AccountLogic(
         }
     }
 
-    /// <summary>確認のトークンを作り、保存する行を足す。保存はしない。渡すトークンを返す。</summary>
+    /// <summary>確認のトークンを作り、その行を FrostDbContext に足して、メールで渡すトークンを返す。SaveChangesAsync は、呼ぶ側で行う。</summary>
     private string AddConfirmation(User user, DateTimeOffset now)
     {
         var token = SecretToken.Create();

@@ -11,15 +11,15 @@ public enum PasswordCheck
     /// <summary>パスワードが正しい。</summary>
     Succeeded,
 
-    /// <summary>パスワードは正しいが、前の形で保存してあるので、保存し直す。</summary>
+    /// <summary>パスワードは正しいが、計算の回数かハッシュの長さが、今の値と違う。ハッシュを作り直して保存する。</summary>
     SucceededNeedsRehash,
 }
 
 /// <summary>
-/// パスワードのハッシュ。
+/// パスワードのハッシュを作り、確かめる。
 /// 暗号の計算は .NET の標準の System.Security.Cryptography に任せ、ここでは保存する形と確かめ方だけを書く。
 /// 保存する形: pbkdf2-sha256$回数$ソルト$ハッシュ（ソルトとハッシュは Base64）
-/// 回数を保存する形に入れるのは、回数を変えても、前の回数で保存したものを確かめられるようにするため。
+/// 計算の回数も一緒に保存する。保存しないと、回数を変えたときに、前の回数で作ったハッシュを確かめられなくなる。
 /// 設計は account.md にある。
 /// </summary>
 public static class PasswordHasher
@@ -37,7 +37,7 @@ public static class PasswordHasher
         return Hash(password, Iterations);
     }
 
-    /// <summary>回数を指定してハッシュにする。回数を変えたときの確かめ（テスト）のためにある。</summary>
+    /// <summary>計算の回数を指定して、ハッシュを作る。回数を変えた後の動きを、テストで確かめるためにある。</summary>
     public static string Hash(string password, int iterations)
     {
         var salt = RandomNumberGenerator.GetBytes(SaltSize);
