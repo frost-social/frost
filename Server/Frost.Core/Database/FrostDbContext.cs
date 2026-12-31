@@ -18,16 +18,17 @@ public class FrostDbContext(DbContextOptions<FrostDbContext> options) : DbContex
     public DbSet<LoginLockout> LoginLockouts => Set<LoginLockout>();
 
     /// <summary>
-    /// ロックが外れるのを待つ時間の上限。過ぎたら、待っている側の命令がエラーになる。
-    /// 短くすると、混雑で待っているだけの更新までエラーになりやすい。30 秒以上にすると、Npgsql の既定の上限（30 秒）で先に打ち切られる。
+    /// ロックが外れるのを待つ時間の上限。待つたびに 0 から数える。上限を過ぎると、待っている側の命令がエラーになる。
+    /// 行をロックしている時間は、ふだん 10 ミリ秒もない。上限まで待っても外れなければ、異常とみなせる。
+    /// PostgreSQL は、デッドロックを約 1 秒で見つける。上限をそれより短くすると、デッドロックを見つける前に時間切れになる。
     /// </summary>
-    public static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// トランザクションの途中で、次の命令が来ないまま待つ時間の上限。過ぎたら、PostgreSQL が接続を切る。
     /// 行のロックを持ったまま次の命令を送らない処理を先に打ち切り、待っている側の更新を通すため、LockTimeout より短くする。
     /// </summary>
-    public static readonly TimeSpan IdleInTransactionTimeout = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan IdleInTransactionTimeout = TimeSpan.FromSeconds(3);
 
     /// <summary>
     /// 接続の設定。アプリとテストで同じ設定を使うため、ここにまとめる。

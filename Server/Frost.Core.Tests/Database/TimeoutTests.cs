@@ -8,13 +8,13 @@ namespace Frost.Core.Tests.Database;
 
 /// <summary>
 /// データベースを待つ時間の上限（FrostDbContext.Configure）が、アプリと同じ設定で効くかを確かめる。
-/// 実際に待つので、2 つで 20 秒ほどかかる。
+/// 実際に時間切れになるまで待つので、2 つのテストで 10 秒ほどかかる。
 /// </summary>
 [Collection(CoreCollection.Name)]
 public class TimeoutTests(CoreFixture core)
 {
     [Fact]
-    public async Task ほかの接続がロックした行は_10秒ほど待ってエラーになる()
+    public async Task ほかの接続がロックした行は_5秒ほど待ってエラーになる()
     {
         var userName = await NewUser();
 
@@ -42,11 +42,12 @@ public class TimeoutTests(CoreFixture core)
         }
 
         Assert.Equal(PostgresErrorCodes.LockNotAvailable, (postgres as PostgresException)?.SqlState);
-        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(9), TimeSpan.FromSeconds(20));
+        Assert.True(LockFailures.IsLockFailure(error));
+        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(10));
     }
 
     [Fact]
-    public async Task トランザクションの途中で5秒ほど何も送らなければ_接続が切られる()
+    public async Task トランザクションの途中で3秒ほど何も送らなければ_接続が切られる()
     {
         // 上限を付けない開発環境の設定と並べて、同じだけ待つ
         // ・切られるのが上限のためだと分かるようにする

@@ -158,20 +158,17 @@ public class AccountLogic(
 
     /// <summary>
     /// 前の確認のトークンを消し、新しいものを保存して、メールで渡すトークンを返す。
-    /// 送り直す相手がいないか、検証の後に確認が済んでいたら、何もせずに null を返す。
-    /// トランザクションの中で呼ぶ。
+    /// 送り直す相手がいなければ、何もせずに null を返す。
+    /// 検証してから呼ぶまでのあいだに users の行が変わっていたら（メールアドレスの確認が済んだときなど）、DbUpdateConcurrencyException を投げる。
+    /// トランザクションの中で、ほかの更新より先に呼ぶ。
     /// </summary>
     internal async Task<string?> ReplaceConfirmationAsync(User? user, CancellationToken ct)
     {
         if (user is null) return null;
 
-        // メールアドレスが未確認のときだけ、users の行の FOR UPDATE ロックを取得する
-        // ・同時に送り直されたときに、前のトークンの削除と新しいトークンの追加が入れ違わないようにするため
-        var locked = await db.Database
-            .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users WHERE id = {user.Id} AND NOT email_confirmed FOR UPDATE")
-            .ToListAsync(ct);
-
-        if (locked.Count == 0) return null;
+        // 最初に users の行をロックし、検証で読んだときから変わっていないことを確かめる
+        // ・ロックしないと、同時に送り直されたときに、前のトークンの削除と新しいトークンの追加が入れ違うことがある
+        await RowLocks.LockUserAsync(db, user, ct);
 
         await db.EmailConfirmations.Where(c => c.UserId == user.Id).ExecuteDeleteAsync(ct);
         var token = AddConfirmation(user, time.GetUtcNow());
@@ -244,10 +241,21 @@ public class AccountLogic(
     /// <summary>
     /// ログインに成功したことを保存する。失敗の回数を 0 に戻す。前の回数で保存したハッシュだったときは、今の回数で作り直したハッシュに書き換える。
     /// 検証の後に、ほかの要求のログインの失敗でロックされていたら、何も書き換えずに locked_out を返す。
+    /// 検証してから呼ぶまでのあいだに users の行が変わっていたら、DbUpdateConcurrencyException を投げる。
+    /// トランザクションの中で、ほかの更新より先に呼ぶ。
     /// </summary>
     internal async Task<ServiceResult> RecordLoginAsync(LoginValidation login, CancellationToken ct)
     {
         var user = login.User;
+
+        // 最初に users の行をロックし、検証で読んだときから変わっていないことを確かめる
+        // ・login_lockouts を先に更新すると、users を先にロックする処理とのあいだで、デッドロックになることがある
+        // ・sessions に行を足すだけでも、外部キーを確かめるために users の行がロックされる
+        await RowLocks.LockUserAsync(db, user, ct);
+
+        // ログインの失敗の回数を 0 に戻す。ログインがロックされているときは戻さない
+        // ・ログインがロックされているかは、行の版を比べずに、Where の条件で確かめる
+        // ・login_lockouts の行は、ほかの人がログインに失敗しただけでも変わる。版を比べると、ログインがロックされていないときにも競合してしまう
         var now = time.GetUtcNow();
         var reset = await db.LoginLockouts
             .Where(f => f.UserId == user.Id && (f.LockoutEnd == null || f.LockoutEnd <= now))
@@ -294,6 +302,24 @@ public class AccountLogic(
     internal async Task<User?> FindUserAsync(Guid id, CancellationToken ct)
     {
         return await db.Users.FindAsync([id], ct);
+    }
+
+    /// <summary>
+    /// トークンを保存し直せていれば、確認のメールを送る。
+    /// replaced には、トークンを保存し直した結果を渡す。null のときは保存できていないので、メールを送らずに、ユーザーの id をログに残す。
+    /// replaced の値（トークン）が null のときは、送り直す相手がいないので、何もしない。
+    /// </summary>
+    internal async Task SendReplacedConfirmationAsync(User? user, ServiceResult<string?>? replaced)
+    {
+        if (replaced is null)
+        {
+            // 保存できなかった理由は、ConflictRetry がログに出している
+            // ・相手を探しているあいだに失敗したときは、送る相手がまだ分からないので、id は空になる
+            logger.LogError("確認のメールを送り直せませんでした。ユーザー: {UserId}", user?.Id);
+            return;
+        }
+
+        await SendConfirmationAsync(user, replaced.Value);
     }
 
     /// <summary>

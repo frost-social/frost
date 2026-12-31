@@ -1,11 +1,11 @@
-using System.Data.Common;
 using Frost.Core.Database;
+using Frost.Core.Database.Entities;
 using Frost.Core.Mail;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Frost.Core.Tests.Testing;
 
@@ -31,8 +31,11 @@ public class CoreFixture : IAsyncLifetime
 
     public CapturingEmailSender Emails { get; } = new();
 
-    /// <summary>データベースへの命令を、わざと失敗させる。途中で失敗したときの動きを確かめるため。</summary>
-    public FailingCommands Failures { get; } = new();
+    /// <summary>データベースへの命令を、わざと失敗させたり、命令の前にほかの操作を割り込ませたりする。</summary>
+    public CommandHooks Commands { get; } = new();
+
+    /// <summary>Frost.Core が出した、警告とエラーのログ。</summary>
+    public CapturingLogs Logs { get; } = new();
 
     public ServiceProvider Services { get; }
 
@@ -47,10 +50,10 @@ public class CoreFixture : IAsyncLifetime
             .Build();
 
         var services = new ServiceCollection();
-        services.AddLogging();
+        services.AddLogging(b => b.AddProvider(Logs));
         services.AddFrostCore(configuration);
 
-        services.ConfigureDbContext<FrostDbContext>(o => o.AddInterceptors(Failures));
+        services.ConfigureDbContext<FrostDbContext>(o => o.AddInterceptors(Commands));
         services.RemoveAll<IEmailSender>();
         services.AddSingleton<IEmailSender>(Emails);
 
@@ -71,6 +74,28 @@ public class CoreFixture : IAsyncLifetime
         await operation(scope.ServiceProvider.GetRequiredService<T>());
     }
 
+    /// <summary>ユーザーを、login_lockouts の行を付けずに 1 人保存し、id を返す。ログインはできない。</summary>
+    public Task<Guid> AddUserAsync()
+    {
+        return Run<FrostDbContext, Guid>(async db =>
+        {
+            var name = $"t_{Guid.NewGuid().ToString("N")[..12]}";
+            var user = new User
+            {
+                UserName = name,
+                NormalizedUserName = name,
+                Email = $"{name}@example.com",
+                NormalizedEmail = $"{name}@example.com",
+                PasswordHash = "unused",
+                CreatedAt = DateTimeOffset.UtcNow,
+            };
+
+            db.Users.Add(user);
+            await db.SaveChangesAsync();
+            return user.Id;
+        });
+    }
+
     public async Task InitializeAsync()
     {
         await Run<FrostDbContext>(TestDatabase.RecreateAsync);
@@ -79,50 +104,5 @@ public class CoreFixture : IAsyncLifetime
     public async Task DisposeAsync()
     {
         await Services.DisposeAsync();
-    }
-}
-
-/// <summary>
-/// 決めた文字列を含む命令を、データベースに送る前に例外にする。
-/// operation の中（AsyncLocal で、同じ非同期の流れ）だけで効くので、並べて動くほかのテストには影響しない。
-/// </summary>
-public class FailingCommands : DbCommandInterceptor
-{
-    private readonly AsyncLocal<string?> failing = new();
-
-    /// <summary>operation の中で、text を含む命令を失敗させる。</summary>
-    public async Task During(string text, Func<Task> operation)
-    {
-        failing.Value = text;
-        try
-        {
-            await operation();
-        }
-        finally
-        {
-            failing.Value = null;
-        }
-    }
-
-    public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
-        DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken ct = default)
-    {
-        Check(command);
-        return ValueTask.FromResult(result);
-    }
-
-    public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
-        DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken ct = default)
-    {
-        Check(command);
-        return ValueTask.FromResult(result);
-    }
-
-    private void Check(DbCommand command)
-    {
-        if (failing.Value is { } text && command.CommandText.Contains(text, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException($"テストのため、{text} を含む命令を失敗させた。");
-        }
     }
 }

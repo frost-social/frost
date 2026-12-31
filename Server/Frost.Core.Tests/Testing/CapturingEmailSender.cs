@@ -36,6 +36,12 @@ public partial class CapturingEmailSender : IEmailSender
         return sent.LastOrDefault(m => m.To == to);
     }
 
+    /// <summary>あるアドレスに送ったメールの数。</summary>
+    public int CountTo(string to)
+    {
+        return sent.Count(m => m.To == to);
+    }
+
     /// <summary>あるアドレスに送った、いちばん新しい確認のメールのリンクから、トークンを取り出す。</summary>
     public string ConfirmationToken(string to)
     {

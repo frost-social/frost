@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
@@ -11,6 +12,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Frost.Web.Bff.Tests.Common;
 
@@ -69,19 +71,23 @@ public class ErrorHandlingTests(FrostAppFactory factory)
     }
 
     [Fact]
-    public async Task 保存のときにほかの要求との重なりを検出したら_409_の_conflict()
+    public async Task 競合し続けたら_500_の_internal_error_で_エラーとしてログに出す()
     {
         var user = await RegisterConfirmed();
 
-        // 保存の途中で、行の版が食い違ったことにする
+        // 何度やり直しても、保存するときに行の版が違うようにする
+        var errors = new ErrorLogs();
         var client = factory.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
-            services.ConfigureDbContext<FrostDbContext>(o => o.AddInterceptors(new ConflictOn("INSERT INTO sessions")))))
-            .CreateClient();
+        {
+            services.AddLogging(l => l.AddProvider(errors));
+            services.ConfigureDbContext<FrostDbContext>(o => o.AddInterceptors(new ConflictOn("INSERT INTO sessions")));
+        })).CreateClient();
 
         var response = await client.PostAsJsonAsync("/web/account/login",
             new { userNameOrEmail = user, password = Password, rememberMe = false });
 
-        await AssertError(response, HttpStatusCode.Conflict, "conflict");
+        await AssertError(response, HttpStatusCode.InternalServerError, "internal_error");
+        Assert.Single(errors.Exceptions, e => e is DbUpdateConcurrencyException);
     }
 
     private const string Password = "correct horse battery";
@@ -101,7 +107,7 @@ public class ErrorHandlingTests(FrostAppFactory factory)
         return userName;
     }
 
-    /// <summary>決めた文字列を含む命令を、行の版が食い違ったときと同じ例外にする。</summary>
+    /// <summary>決めた文字列を含む命令を、行の版が違ったときと同じ例外にする。</summary>
     private class ConflictOn(string text) : DbCommandInterceptor
     {
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
@@ -109,10 +115,41 @@ public class ErrorHandlingTests(FrostAppFactory factory)
         {
             if (command.CommandText.Contains(text, StringComparison.Ordinal))
             {
-                throw new DbUpdateConcurrencyException("テストのための食い違い。");
+                throw new DbUpdateConcurrencyException("テストのための競合。");
             }
 
             return ValueTask.FromResult(result);
+        }
+    }
+
+    /// <summary>例外の付いた、エラーのログの例外をためておく。</summary>
+    private sealed class ErrorLogs : ILoggerProvider, ILogger
+    {
+        public ConcurrentQueue<Exception> Exceptions { get; } = new();
+
+        public ILogger CreateLogger(string categoryName)
+        {
+            return this;
+        }
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull
+        {
+            return null;
+        }
+
+        public bool IsEnabled(LogLevel level)
+        {
+            return level >= LogLevel.Error;
+        }
+
+        public void Log<TState>(
+            LogLevel level, EventId id, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(level) && exception is not null) Exceptions.Enqueue(exception);
+        }
+
+        public void Dispose()
+        {
         }
     }
 
