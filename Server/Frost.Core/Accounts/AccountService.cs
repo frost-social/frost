@@ -60,21 +60,25 @@ public class AccountService(
     /// <summary>
     /// 確認のメールを送り直す。前のトークンは消す。
     /// 相手がいないときも、もう確認済みのときも、いつも成功を返す。
+    /// 競合してやり直しをやめたときと、ロックの失敗のときも、メールを送らずに成功を返す。前のトークンは、消さずに残る。
     /// </summary>
     public async Task<ServiceResult> ResendConfirmationAsync(string? email, CancellationToken ct = default)
     {
-        var user = await accounts.FindUnconfirmedUserAsync(email, ct);
-
-        string? token;
-        await using (var tx = await db.Database.BeginTransactionAsync(ct))
+        User? user = null;
+        var replaced = await retry.TryRunAsync(async () =>
         {
-            token = await accounts.ReplaceConfirmationAsync(user, ct);
-            await tx.CommitAsync(CancellationToken.None);
-        }
+            user = await accounts.FindUnconfirmedUserAsync(email, ct);
 
-        // メールは、確定した後に送る
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var token = await accounts.ReplaceConfirmationAsync(user, ct);
+            await tx.CommitAsync(CancellationToken.None);
+            return ServiceResult<string?>.Ok(token);
+        });
+
+        // メールは、くり返しの外で、確定した後に送る
         // ・メールは取り消せない
-        await accounts.SendConfirmationAsync(user, token);
+        // ・くり返しの中で送ると、やり直すたびに送ってしまう
+        await accounts.SendReplacedConfirmationAsync(user, replaced);
         return ServiceResult.Success;
     }
 

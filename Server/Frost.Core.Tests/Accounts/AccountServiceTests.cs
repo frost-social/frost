@@ -4,6 +4,7 @@ using Frost.Core.Database;
 using Frost.Core.Database.Entities;
 using Frost.Core.Tests.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Frost.Core.Tests.Accounts;
 
@@ -221,6 +222,77 @@ public class AccountServiceTests(CoreFixture core)
     }
 
     [Fact]
+    public async Task 送り直しの検証の後に確認が済んだら_何も送らない()
+    {
+        var (userName, email) = NewUser();
+        await Register(userName, email);
+        var token = core.Emails.ConfirmationToken(email);
+
+        // 送り直す相手を探した後、users の行をロックする直前に、確認が済んだ状態を作る
+        await core.Commands.InterruptDuring("FOR NO KEY UPDATE",
+            async () => Assert.True((await Confirm(token)).Succeeded),
+            () => Resend(email));
+
+        Assert.Equal(1, core.Emails.CountTo(email));
+        Assert.True((await Login(userName, Password)).Succeeded);
+    }
+
+    [Fact]
+    public async Task 送り直しをやり直しても_メールは1通だけ送る()
+    {
+        var (userName, email) = NewUser();
+        await Register(userName, email);
+
+        // 2 回目までは、ロックする直前に、ほかの要求が users の行を書き換える
+        var changes = 0;
+        await core.Commands.InterruptDuring("FOR NO KEY UPDATE", async () =>
+        {
+            changes++;
+            if (changes <= 2) await SetUser(userName, s => s.SetProperty(u => u.Bio, $"changed {changes}"));
+        }, () => Resend(email));
+
+        Assert.Equal(3, changes);
+        Assert.Equal(2, core.Emails.CountTo(email));
+        Assert.True((await Confirm(core.Emails.ConfirmationToken(email))).Succeeded);
+    }
+
+    [Fact]
+    public async Task 送り直しで競合し続けたら_メールを送らずに成功を返し_前のトークンが残る()
+    {
+        var (userName, email) = NewUser();
+        await Register(userName, email);
+
+        var changes = 0;
+        await AssertResendGivesUp(userName, email, resend => core.Commands.InterruptDuring("FOR NO KEY UPDATE",
+            () => SetUser(userName, s => s.SetProperty(u => u.Bio, $"changed {changes++}")), resend));
+
+        Assert.Equal(ConflictRetry.MaxAttempts, changes);
+    }
+
+    [Fact]
+    public async Task 送り直しでロックを待つ上限に達したら_メールを送らずに成功を返し_前のトークンが残る()
+    {
+        var (userName, email) = NewUser();
+        await Register(userName, email);
+
+        await AssertResendGivesUp(userName, email, async resend =>
+        {
+            await using var other = await OtherTransaction.BeginAsync();
+            await other.ExecuteAsync("SELECT 1 FROM users WHERE user_name = $1 FOR UPDATE", userName);
+            await resend();
+        });
+    }
+
+    [Fact]
+    public async Task 送り直しは_最初にusersの行をロックする()
+    {
+        var (userName, email) = NewUser();
+        await Register(userName, email);
+
+        await AssertLocksUserFirst(userName, "UPDATE email_confirmations SET expires_at = expires_at", () => Resend(email));
+    }
+
+    [Fact]
     public async Task 確認済みや_いないアドレスに送り直しても_何も送らない()
     {
         var (_, email) = await RegisterConfirmed();
@@ -311,6 +383,22 @@ public class AccountServiceTests(CoreFixture core)
     {
         return core.Run<FrostDbContext>(async db =>
             Assert.Equal(1, await db.Users.Where(u => u.UserName == userName).ExecuteUpdateAsync(setters)));
+    }
+
+    /// <summary>
+    /// 送り直しを、更新できない状態（arrange）で呼び、成功を返し、メールを送らず、前のトークンが残ることを確かめる。
+    /// 成功を返すので、失敗したことは、エラーのログに残るユーザーの id で分かるようにしてある。それも確かめる。
+    /// </summary>
+    private async Task AssertResendGivesUp(string userName, string email, Func<Func<Task>, Task> arrange)
+    {
+        var token = core.Emails.ConfirmationToken(email);
+        var user = await core.Run<FrostDbContext, User>(db => db.Users.SingleAsync(u => u.UserName == userName));
+
+        var logs = await core.Logs.During(() => arrange(() => Resend(email)));
+
+        Assert.Contains(logs, l => l.Level == LogLevel.Error && l.Message.Contains(user.Id.ToString()));
+        Assert.Equal(1, core.Emails.CountTo(email));
+        Assert.True((await Confirm(token)).Succeeded);
     }
 
     /// <summary>
