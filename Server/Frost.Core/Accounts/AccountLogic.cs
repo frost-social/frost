@@ -244,10 +244,18 @@ public class AccountLogic(
     /// <summary>
     /// ログインに成功したことを保存する。失敗の回数を 0 に戻す。前の回数で保存したハッシュだったときは、今の回数で作り直したハッシュに書き換える。
     /// 検証の後に、ほかの要求のログインの失敗でロックされていたら、何も書き換えずに locked_out を返す。
+    /// 検証の後に users の行が変わっていたら、DbUpdateConcurrencyException を投げる。
+    /// トランザクションの最初に呼ぶ。
     /// </summary>
     internal async Task<ServiceResult> RecordLoginAsync(LoginValidation login, CancellationToken ct)
     {
         var user = login.User;
+
+        // 最初に users の行をロックし、検証で読んだときから変わっていないことを確かめる
+        // ・後からロックすると、users、login_lockouts の順にロックする処理と、互いに待ち合うことがある
+        // ・sessions に行を足すときも、外部キーの確かめで users の行がロックされる
+        await RowLocks.LockUserAsync(db, user, ct);
+
         var now = time.GetUtcNow();
         var reset = await db.LoginLockouts
             .Where(f => f.UserId == user.Id && (f.LockoutEnd == null || f.LockoutEnd <= now))

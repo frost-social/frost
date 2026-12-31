@@ -41,13 +41,59 @@ public class AccountServiceTests(CoreFixture core)
         var (userName, _) = await RegisterConfirmed();
         AssertError(await Login(userName, "wrong password!"), "invalid_credentials");
 
-        await core.Failures.During("INSERT INTO sessions", async () =>
+        await core.Commands.FailDuring("INSERT INTO sessions", async () =>
             await Assert.ThrowsAsync<DbUpdateException>(() => Login(userName, Password)));
 
         var user = await core.Run<FrostDbContext, User>(db => db.Users.SingleAsync(u => u.UserName == userName));
         var lockouts = await core.Run<FrostDbContext, LoginLockout>(db => db.LoginLockouts.SingleAsync(f => f.UserId == user.Id));
         Assert.Equal(1, lockouts.FailedCount);
         Assert.False(await core.Run<FrostDbContext, bool>(db => db.Sessions.AnyAsync(s => s.UserId == user.Id)));
+    }
+
+    [Fact]
+    public async Task 検証の後にパスワードが変わったら_前のパスワードではログインできない()
+    {
+        var (userName, _) = await RegisterConfirmed();
+
+        // パスワードを確かめた後、users の行をロックする直前に、ほかの要求がパスワードを変えた状態を作る
+        var changed = false;
+        async Task ChangePassword()
+        {
+            if (changed) return;
+
+            changed = true;
+            await SetUser(userName, s => s.SetProperty(u => u.PasswordHash, PasswordHasher.Hash("new password 1234")));
+        }
+
+        ServiceResult<string>? result = null;
+        await core.Commands.InterruptDuring("FOR NO KEY UPDATE", ChangePassword, async () =>
+            result = await Login(userName, Password));
+
+        Assert.True(changed);
+        AssertError(result!, "invalid_credentials");
+        Assert.False(await core.Run<FrostDbContext, bool>(db => db.Sessions.AnyAsync(s => s.User.UserName == userName)));
+    }
+
+    [Fact]
+    public async Task 前の回数のハッシュで同時にログインしても_すべて成功する()
+    {
+        var (userName, _) = await RegisterConfirmed();
+        await SetUser(userName, s => s.SetProperty(u => u.PasswordHash, PasswordHasher.Hash(Password, iterations: 1000)));
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Login(userName, Password)));
+
+        Assert.All(results, r => Assert.True(r.Succeeded));
+        var user = await core.Run<FrostDbContext, User>(db => db.Users.SingleAsync(u => u.UserName == userName));
+        Assert.Equal(PasswordCheck.Succeeded, PasswordHasher.Verify(Password, user.PasswordHash));
+    }
+
+    [Fact]
+    public async Task ログインは_最初にusersの行をロックする()
+    {
+        var (userName, _) = await RegisterConfirmed();
+
+        await AssertLocksUserFirst(userName, "UPDATE login_lockouts SET failed_count = 0", async () =>
+            Assert.True((await Login(userName, Password)).Succeeded));
     }
 
     [Fact]
@@ -258,6 +304,33 @@ public class AccountServiceTests(CoreFixture core)
     {
         return core.Run<AccountService, ServiceResult<string>>(s =>
             s.LoginAsync(userNameOrEmail, password, persistent: false));
+    }
+
+    private Task SetUser(
+        string userName, Action<Microsoft.EntityFrameworkCore.Query.UpdateSettersBuilder<User>> setters)
+    {
+        return core.Run<FrostDbContext>(async db =>
+            Assert.Equal(1, await db.Users.Where(u => u.UserName == userName).ExecuteUpdateAsync(setters)));
+    }
+
+    /// <summary>
+    /// operation が、ほかの行より先に users の行をロックすることを確かめる。
+    /// 別の接続が、先に users の行をロックし、operation が待ち始めてから、updateChild で同じユーザーのほかの行を更新する。
+    /// operation がほかの行を先にロックしていると、互いに待ち合ってデッドロックになり、どちらかが失敗する。
+    /// 失敗しても成功を返す処理もあるので、警告とエラーのログが出ていないことも見る。
+    /// </summary>
+    private async Task AssertLocksUserFirst(string userName, string updateChild, Func<Task> operation)
+    {
+        await using var other = await OtherTransaction.BeginAsync();
+        await other.ExecuteAsync("SELECT 1 FROM users WHERE user_name = $1 FOR UPDATE", userName);
+
+        var running = core.Logs.During(operation);
+        await other.WaitUntilBlockingAsync();
+        await other.ExecuteAsync(
+            $"{updateChild} WHERE user_id = (SELECT id FROM users WHERE user_name = $1)", userName);
+
+        await other.CommitAsync();
+        Assert.Empty(await running);
     }
 
     /// <summary>検証を通らず、エラーがその code の 1 つだけであることを確かめる。</summary>

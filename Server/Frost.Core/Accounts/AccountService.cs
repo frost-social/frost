@@ -6,12 +6,13 @@ namespace Frost.Core.Accounts;
 
 /// <summary>
 /// アカウントの登録、メールアドレスの確認、ログイン、ログアウト。入口から呼ぶ。
-/// ここでは、ロジックを呼ぶ、ロジックの結果を次のロジックに渡す、トランザクションをはって確定する、だけを行う。if は、検証を通らなかったときに、その結果を返すものだけにする。処理の中身は AccountLogic にある。
+/// ここでは、ロジックを呼ぶ、ロジックの結果を次のロジックに渡す、トランザクションをはって確定する、競合したときにやり直す ConflictRetry で囲む、だけを行う。if は、検証を通らなかったときに、その結果を返すものだけにする。処理の中身は AccountLogic にある。
 /// CommitAsync に要求の CancellationToken を渡さないのは、確定の途中で利用者の接続が切れても、確定を止めないため。
 /// 返しうるエラーの code は、メソッドごとに書く。
 /// 設計は account.md、email-confirmation.md、login.md にある。
 /// </summary>
-public class AccountService(FrostDbContext db, AccountLogic accounts, SessionLogic sessions)
+public class AccountService(
+    FrostDbContext db, ConflictRetry retry, AccountLogic accounts, SessionLogic sessions)
 {
     /// <summary>
     /// アカウントを登録し、確認のメールを送る。
@@ -86,22 +87,25 @@ public class AccountService(FrostDbContext db, AccountLogic accounts, SessionLog
     public async Task<ServiceResult<string>> LoginAsync(
         string? userNameOrEmail, string? password, bool persistent, CancellationToken ct = default)
     {
-        var validated = await accounts.ValidateLoginAsync(userNameOrEmail, password, ct);
-        if (!validated.Succeeded)
+        return await retry.RunAsync(async () =>
         {
-            return ServiceResult<string>.Failed(validated.Errors);
-        }
+            var validated = await accounts.ValidateLoginAsync(userNameOrEmail, password, ct);
+            if (!validated.Succeeded)
+            {
+                return ServiceResult<string>.Failed(validated.Errors);
+            }
 
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var recorded = await accounts.RecordLoginAsync(validated.Value, ct);
-        if (!recorded.Succeeded)
-        {
-            return ServiceResult<string>.Failed(recorded.Errors);
-        }
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var recorded = await accounts.RecordLoginAsync(validated.Value, ct);
+            if (!recorded.Succeeded)
+            {
+                return ServiceResult<string>.Failed(recorded.Errors);
+            }
 
-        var token = await sessions.CreateAsync(validated.Value.User.Id, persistent, ct);
-        await tx.CommitAsync(CancellationToken.None);
-        return ServiceResult<string>.Ok(token);
+            var token = await sessions.CreateAsync(validated.Value.User.Id, persistent, ct);
+            await tx.CommitAsync(CancellationToken.None);
+            return ServiceResult<string>.Ok(token);
+        });
     }
 
     /// <summary>
