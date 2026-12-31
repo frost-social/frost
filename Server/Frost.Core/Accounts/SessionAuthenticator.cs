@@ -1,5 +1,6 @@
 using Frost.Core.Database;
 using Frost.Core.Database.Entities;
+using Microsoft.Extensions.Logging;
 
 namespace Frost.Core.Accounts;
 
@@ -9,11 +10,12 @@ namespace Frost.Core.Accounts;
 /// トークンを要求のどこから読むか（Cookie など）は、入口の側で決める。
 /// 設計は server-architecture.md、login.md にある。
 /// </summary>
-public class SessionAuthenticator(FrostDbContext db, SessionLogic sessions)
+public class SessionAuthenticator(FrostDbContext db, SessionLogic sessions, ILogger<SessionAuthenticator> logger)
 {
     /// <summary>
     /// トークンのセッションを探す。なければ、または期限が切れていれば null。
     /// 前に延ばしてから SessionLogic.RefreshInterval（1 時間）がたっていれば、期限を延ばし、Extended を true にして返す。
+    /// ロックを待つ上限に達したか、デッドロックで取り消されたときは、延ばさずに、Extended を false にして返す。
     /// ほとんどの要求では何も書き換えないので、延ばすときだけトランザクションをはる。
     /// </summary>
     public async Task<(Session? Session, bool Extended)> AuthenticateAsync(string? token, CancellationToken ct = default)
@@ -23,13 +25,21 @@ public class SessionAuthenticator(FrostDbContext db, SessionLogic sessions)
         if (!sessions.NeedsRefresh(session)) return (session, false);
 
         bool refreshed;
-        await using (var tx = await db.Database.BeginTransactionAsync(ct))
+        try
         {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
             refreshed = await sessions.RefreshAsync(session, ct);
 
             // 確定には、要求の CancellationToken を渡さない
             // ・確定の途中で利用者の接続が切れても、確定を止めない
             await tx.CommitAsync(CancellationToken.None);
+        }
+        catch (Exception e) when (LockFailures.IsLockFailure(e))
+        {
+            // 延ばせなくても、ログイン中として返す
+            // ・セッションが期限内であることは確かめてあり、期限は、次の要求でまた延ばそうとする
+            logger.LogWarning(e, "セッションの期限を延ばせませんでした。ユーザー: {UserId}", session.UserId);
+            return (session, false);
         }
 
         // 延ばす前にログアウトされていたら、ログインしていないものとして扱う

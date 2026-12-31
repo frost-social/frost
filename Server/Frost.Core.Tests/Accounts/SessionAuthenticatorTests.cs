@@ -5,6 +5,9 @@ using Frost.Core.Database.Entities;
 using Frost.Core.Tests.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Frost.Core.Tests.Accounts;
 
@@ -60,7 +63,7 @@ public class SessionAuthenticatorTests(CoreFixture core)
 
         Assert.True(extended);
         Assert.True(session!.ExpiresAt > DateTimeOffset.UtcNow.AddDays(29));
-        var saved = await core.Run<FrostDbContext, Session>(db => db.Sessions.SingleAsync(s => s.UserId == userId));
+        var saved = await SavedSession(userId);
         Assert.Equal(session.ExpiresAt, saved.ExpiresAt, TimeSpan.FromMilliseconds(1));
 
         // すぐにもう一度探しても、期限は延ばさない
@@ -80,9 +83,46 @@ public class SessionAuthenticatorTests(CoreFixture core)
         options.AddInterceptors(new BeforeUpdate(() => core.Run<AccountService>(s => s.LogoutAsync(token))));
         await using var db = new FrostDbContext(options.Options);
 
-        var result = await new SessionAuthenticator(db, new SessionLogic(db, TimeProvider.System)).AuthenticateAsync(token);
+        var authenticator = new SessionAuthenticator(
+            db, new SessionLogic(db, TimeProvider.System), NullLogger<SessionAuthenticator>.Instance);
+
+        var result = await authenticator.AuthenticateAsync(token);
 
         Assert.Equal((null, false), result);
+    }
+
+    [Fact]
+    public async Task 期限を延ばすときにロックを待つ上限に達したら_延ばさずに_ログイン中として返す()
+    {
+        var (userId, token) = await NewSession(persistent: false);
+        await SetSession(userId, s => s.SetProperty(x => x.RefreshedAt, DateTimeOffset.UtcNow.AddHours(-2)));
+        var before = await SavedSession(userId);
+
+        await using var scope = core.Services.CreateAsyncScope();
+        (Session? Session, bool Extended) result = default;
+        var logs = await core.Logs.During(async () =>
+        {
+            await using var other = await OtherTransaction.BeginAsync();
+            await other.ExecuteAsync("SELECT 1 FROM sessions WHERE user_id = $1 FOR UPDATE", userId);
+            result = await scope.ServiceProvider.GetRequiredService<SessionAuthenticator>().AuthenticateAsync(token);
+        });
+
+        Assert.Equal(userId, result.Session!.UserId);
+        Assert.False(result.Extended);
+        Assert.Equal(before.ExpiresAt, result.Session.ExpiresAt);
+        Assert.Equal(before.ExpiresAt, (await SavedSession(userId)).ExpiresAt);
+
+        var log = Assert.Single(logs);
+        Assert.Equal(LogLevel.Warning, log.Level);
+        Assert.Contains(userId.ToString(), log.Message);
+
+        // 同じ要求の後の処理は、同じ FrostDbContext で更新できる
+        var db = scope.ServiceProvider.GetRequiredService<FrostDbContext>();
+        (await db.Users.SingleAsync(u => u.Id == userId)).Bio = "changed";
+        Assert.Equal(1, await db.SaveChangesAsync());
+
+        // ロックが外れていれば、次の要求で延ばす
+        Assert.True((await Find(token)).Extended);
     }
 
     private Task<(Session? Session, bool Extended)> Find(string? token)
@@ -118,6 +158,11 @@ public class SessionAuthenticatorTests(CoreFixture core)
             s.LoginAsync($"t_{id}", password, persistent));
 
         return (userId, login.Value);
+    }
+
+    private Task<Session> SavedSession(Guid userId)
+    {
+        return core.Run<FrostDbContext, Session>(db => db.Sessions.SingleAsync(s => s.UserId == userId));
     }
 
     private Task SetSession(
