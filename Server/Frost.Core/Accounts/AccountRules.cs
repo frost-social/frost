@@ -13,7 +13,7 @@ public static class AccountRules
     public const int UserNameMaxLength = 20;
 
     // メールアドレスの長さの上限
-    // ・メールの規格（RFC 5321）の上限に合わせる。前後の < と > を含めて 256 文字なので、アドレスは 254 文字になる
+    // ・メールの規格（RFC 5321）に合わせる。規格の上限は、前後の < と > を含めて 256 文字なので、アドレスだけでは 254 文字になる
     public const int EmailMaxLength = 254;
 
     public const int PasswordMinLength = 10;
@@ -25,8 +25,9 @@ public static class AccountRules
     public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// 使わせないユーザー名。小文字で書く。運営や Frost の画面と取り違えられる名前で、小文字にそろえた名前が完全に同じときだけ、reserved のエラーにする。
-    /// 登録のときに止めるのは、ユーザー名を変更できず、後から取り上げにくいため。完全に同じときだけにするのは、含むものまで止めると、関係のない名前も使えなくなるため。
+    /// 使わせないユーザー名。運営や Frost の画面と取り違えられる名前を、小文字で並べる。
+    /// 登録のときに止める。ユーザー名は変更できないので、登録された後では取り上げにくい。
+    /// reserved のエラーにするのは、小文字にそろえたユーザー名が、一覧の名前と完全に同じときだけ。一覧の名前を含むものまで止めると、関係のない名前も使えなくなる。
     /// 一覧に名前を足しても、すでに登録されている名前はそのまま使える。
     /// </summary>
     private static readonly HashSet<string> ReservedUserNames =
@@ -40,15 +41,16 @@ public static class AccountRules
         "home", "login", "logout", "register", "settings", "search", "about", "terms", "privacy", "notifications",
     ];
 
-    /// <summary>大文字と小文字を区別しないため、小文字にそろえる。</summary>
+    /// <summary>小文字にそろえる。ユーザー名とメールアドレスで、大文字と小文字を区別しないために使う。</summary>
     public static string Normalize(string value)
     {
         return value.ToLowerInvariant();
     }
 
     /// <summary>
-    /// ユーザー名、メールアドレス、パスワードの長さ、使える文字、メールアドレスの形を確かめ、エラーをすべて返す。重複は確かめない。
-    /// Field は入力欄の名前（userName、email、password）。長さのエラーには、上限と下限を Details に付ける。
+    /// ユーザー名、メールアドレス、パスワードが、入力の決まり（長さ、使える文字、メールアドレスの形など）に合うかを確かめ、エラーをすべて返す。重複は確かめない。
+    /// エラーの Field には、入力欄の名前（userName、email、password）を入れる。
+    /// 長さのエラーでは、Details に下限（min）と上限（max）を入れる。メールアドレスには下限がないので、上限だけを入れる。
     /// </summary>
     public static List<ServiceError> Validate(string? userName, string? email, string? password)
     {
@@ -110,8 +112,9 @@ public static class AccountRules
     }
 
     /// <summary>
-    /// 名前付きの形（"名前 &lt;a@example.com&gt;"）などは受け付けず、アドレスだけを受け付ける。
-    /// 引用符で囲んで空白を入れた形（"a b"@example.com）も受け付けない。MailAddress だけでは通るので、空白がないことも確かめる。
+    /// メールアドレスの形かを確かめる。次の 2 つは、MailAddress では読めるが、受け付けない。
+    /// - 名前付きの形（"名前 &lt;a@example.com&gt;"）。読み取ったアドレスが、入力と同じかを確かめて除く
+    /// - 引用符で囲んで空白を入れた形（"a b"@example.com）。空白がないことを確かめて除く
     /// </summary>
     private static bool IsEmail(string email)
     {

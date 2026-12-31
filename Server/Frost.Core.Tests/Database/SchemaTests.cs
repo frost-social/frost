@@ -5,7 +5,7 @@ namespace Frost.Core.Tests.Database;
 
 /// <summary>
 /// Frost.Core/Database/schema.sql が、EF Core のモデルから作ったテーブルの定義（CREATE TABLE の SQL）と一致するかを確かめる。
-/// テーブルの定義を変えたら、環境変数 FROST_UPDATE_SCHEMA=1 を付けてテストを動かすと、schema.sql を書き直す。
+/// テーブルの定義を変えたら、schema.sql も書き直す。環境変数 FROST_UPDATE_SCHEMA=1 を付けてこのテストを動かすと、書き直される。
 /// </summary>
 public class SchemaTests
 {
@@ -31,8 +31,8 @@ public class SchemaTests
 
     private static string GenerateSchema()
     {
-        // データベースにはつながない
-        // ・EF Core のモデルから CREATE TABLE の SQL を作るだけで、データベースは要らない
+        // 接続先には、仮の値を書く
+        // ・EF Core のモデルから CREATE TABLE の SQL を作るだけなので、データベースにはつながない
         var builder = new DbContextOptionsBuilder<FrostDbContext>();
         FrostDbContext.Configure(builder, "Host=localhost");
         using var db = new FrostDbContext(builder.Options);

@@ -31,7 +31,7 @@ public static class SessionCookie
             SameSite = SameSiteMode.Strict,
 
             // 開発環境では、要求が HTTPS のときだけ Secure にする
-            // ・http でも動かせるようにする
+            // ・いつも Secure にすると、http で動かしたときに、ブラウザによっては Cookie が使えない
             Secure = !development || context.Request.IsHttps,
 
             Path = "/",

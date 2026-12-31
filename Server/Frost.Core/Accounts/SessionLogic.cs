@@ -13,10 +13,10 @@ public class SessionLogic(FrostDbContext db, TimeProvider time)
     /// <summary>セッションの期限。「ログインしたままにする」を選んだかどうかで変えない。</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(30);
 
-    /// <summary>期限を延ばす間隔。前に延ばしてからこの時間がたったときだけ延ばし、要求のたびには書き込まない。</summary>
+    /// <summary>期限を延ばす間隔。前に延ばしてから、この時間がたったときだけ延ばす。要求のたびに延ばすと、そのたびにデータベースへ書き込むことになる。</summary>
     public static readonly TimeSpan RefreshInterval = TimeSpan.FromHours(1);
 
-    /// <summary>セッションを作って保存し、入口が渡すトークンを返す。</summary>
+    /// <summary>セッションを作って保存し、入口が利用者に渡すトークンを返す。</summary>
     internal async Task<string> CreateAsync(Guid userId, bool persistent, CancellationToken ct)
     {
         var token = SecretToken.Create();
@@ -35,7 +35,7 @@ public class SessionLogic(FrostDbContext db, TimeProvider time)
         return token;
     }
 
-    /// <summary>トークンのセッションを探す。なければ、または期限が切れていれば null。</summary>
+    /// <summary>トークンのセッションを探す。ないときと、期限が切れているときは、null を返す。</summary>
     internal async Task<Session?> FindAsync(string? token, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(token)) return null;
@@ -44,20 +44,21 @@ public class SessionLogic(FrostDbContext db, TimeProvider time)
         var now = time.GetUtcNow();
 
         // 見つけたセッションを、FrostDbContext に追跡させない
-        // ・RefreshAsync が Session の値を書き換えるので、追跡させると、同じ要求の後の SaveChangesAsync がこの行も古い版で保存しようとして、DbUpdateConcurrencyException になる
+        // ・追跡させると、RefreshAsync が Session の値を書き換えた後に、同じ要求の SaveChangesAsync が、この行も保存しようとする
+        // ・そのとき比べる行の版は、期限を延ばす前のものなので、DbUpdateConcurrencyException になる
         return await db.Sessions.AsNoTracking()
             .SingleOrDefaultAsync(s => s.TokenHash == hash && s.ExpiresAt > now, ct);
     }
 
-    /// <summary>前に延ばしてから RefreshInterval がたっていれば true。毎回は書き込まないため。</summary>
+    /// <summary>期限を延ばすときかを確かめる。前に延ばしてから RefreshInterval がたっていれば true を返す。</summary>
     internal bool NeedsRefresh(Session session)
     {
         return time.GetUtcNow() - session.RefreshedAt >= RefreshInterval;
     }
 
     /// <summary>
-    /// セッションの期限を延ばす。延ばせたら true。
-    /// 探してから延ばすまでのあいだにログアウトされていると、延ばす行がないので false。
+    /// セッションの期限を延ばす。延ばせたら true、延ばす行がなければ false を返す。
+    /// 行がなくなるのは、セッションを探した後、延ばす前に、ログアウトされたとき。
     /// </summary>
     internal async Task<bool> RefreshAsync(Session session, CancellationToken ct)
     {
@@ -68,8 +69,8 @@ public class SessionLogic(FrostDbContext db, TimeProvider time)
 
         if (updated == 0) return false;
 
-        // 渡されたセッションの値も、保存した期限に合わせる
-        // ・ExecuteUpdateAsync は、読んだエンティティの値を変えない
+        // 渡された session の値も、データベースに保存した値に合わせる
+        // ・ExecuteUpdateAsync は、データベースの行だけを書き換え、エンティティの値は変えない
         session.RefreshedAt = now;
         session.ExpiresAt = now + Lifetime;
         return true;

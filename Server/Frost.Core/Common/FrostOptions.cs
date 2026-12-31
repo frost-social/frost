@@ -9,8 +9,8 @@ public class FrostOptions
     public string WebBaseUrl { get; set; } = "";
 
     /// <summary>
-    /// トランザクションの途中で、次の命令を待つ時間（FrostDbContext.IdleInTransactionTimeout）に、上限を付けないか。開発環境だけで true にする。
-    /// デバッガーで止めているあいだに、データベースの接続が切れないようにするため。
+    /// true にすると、トランザクションの途中で次の命令を待つ時間に、上限（FrostDbContext.IdleInTransactionTimeout）を付けない。
+    /// 開発環境だけで true にする。上限があると、デバッガーで止めているあいだに、データベースの接続が切れてしまう。
     /// </summary>
     public bool DisableIdleInTransactionTimeout { get; set; }
 }

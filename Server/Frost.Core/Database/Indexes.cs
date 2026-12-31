@@ -12,7 +12,8 @@ public static class Indexes
     public static void Configure(ModelBuilder b)
     {
         // users の 2 つは、一意にする
-        // ・同時に登録されても重複しないようにする
+        // ・一意にしないと、同時に登録されたときに、同じユーザー名やメールアドレスのユーザーが 2 人できることがある
+        // ・登録では、ユーザー名とメールアドレスのどちらが重複したかを、インデックスの名前で見分ける。名前が変わるときは、AccountLogic.RegisterAsync も直す
         b.Entity<User>().HasIndex(u => u.NormalizedUserName).IsUnique();
         b.Entity<User>().HasIndex(u => u.NormalizedEmail).IsUnique();
 

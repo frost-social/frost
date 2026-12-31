@@ -7,8 +7,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Frost.Core.Tests.Database;
 
 /// <summary>
-/// 今あるデータを写すマイグレーション（SplitLoginLockouts）を、その前のマイグレーションまで適用したデータベースに適用して確かめる。
-/// ほかのテストが使うデータベースを古いテーブルの定義に戻さないよう、別のデータベース（frost_test_core_migration）を使う。
+/// 今あるデータを写すマイグレーション（SplitLoginLockouts）を確かめる。1 つ前のマイグレーションまで適用したデータベースにデータを入れ、そこに適用する。
+/// ほかのテストとは別のデータベース（frost_test_core_migration）を使う。同じものを使うと、ほかのテストの途中で、テーブルの定義が古いものに戻ってしまう。
 /// </summary>
 public class MigrationTests
 {
