@@ -2,7 +2,7 @@
 
 ## マイグレーション
 
-テーブルの定義は、EF Core のマイグレーションで管理する。マイグレーションは、テーブルの定義を変えるためのコードで、`Server/Frost.Core/Database/Migrations/` に入る。
+テーブルスキーマは、EF Core のマイグレーションで管理する。マイグレーションは、テーブルスキーマを変えるためのコードで、`Server/Frost.Core/Database/Migrations/` に入る。
 
 手順を始める前に、[setup.md](setup.md) の「最初の準備」を済ませ、[running.md](running.md) の「起動」の 1 で PostgreSQL を起動しておく。コマンドは、どれも `Server/` で動かす。
 

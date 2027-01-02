@@ -1,5 +1,5 @@
 -- このファイルは自動で作られる。手で書き換えない。
--- EF Core のモデル（Server/Frost.Core）から作った、すべてのテーブルの定義。
+-- EF Core のモデル（Server/Frost.Core）から作った、すべてのテーブルスキーマ。
 -- 書き直し方は docs/database.md を見る。
 
 CREATE TABLE users (
