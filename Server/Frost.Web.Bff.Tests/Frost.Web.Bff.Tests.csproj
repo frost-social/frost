@@ -23,6 +23,7 @@
     <!-- テストのデータベースとメールのファイルは、Frost.Core.Tests と同じものを使う -->
     <Compile Include="..\Frost.Core.Tests\Testing\TestDatabase.cs" Link="Testing\TestDatabase.cs" />
     <Compile Include="..\Frost.Core.Tests\Testing\CapturingEmailSender.cs" Link="Testing\CapturingEmailSender.cs" />
+    <Compile Include="..\Frost.Core.Tests\Testing\OtherTransaction.cs" Link="Testing\OtherTransaction.cs" />
   </ItemGroup>
 
   <ItemGroup>

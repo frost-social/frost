@@ -34,6 +34,9 @@ public class CoreFixture : IAsyncLifetime
     /// <summary>データベースへの命令を、わざと失敗させたり、命令の前にほかの操作を割り込ませたりする。</summary>
     public CommandHooks Commands { get; } = new();
 
+    /// <summary>決めた時点で、CancellationToken を取り消す。</summary>
+    public CancellationHooks Cancellation { get; } = new();
+
     /// <summary>Frost.Core が出した、警告とエラーのログ。</summary>
     public CapturingLogs Logs { get; } = new();
 
@@ -53,7 +56,7 @@ public class CoreFixture : IAsyncLifetime
         services.AddLogging(b => b.AddProvider(Logs));
         services.AddFrostCore(configuration);
 
-        services.ConfigureDbContext<FrostDbContext>(o => o.AddInterceptors(Commands));
+        services.ConfigureDbContext<FrostDbContext>(o => o.AddInterceptors(Commands, Cancellation));
         services.RemoveAll<IEmailSender>();
         services.AddSingleton<IEmailSender>(Emails);
 

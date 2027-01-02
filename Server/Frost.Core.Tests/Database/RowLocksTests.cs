@@ -20,8 +20,8 @@ public class RowLocksTests(CoreFixture core)
 
         // ほかの接続は、行をロックする前に開いておく
         // ・ロックした後に開くと、開くのに数秒かかる環境では、待っているあいだに、ロックしている側が IdleInTransactionTimeout で切られる
-        await using var adding = await OtherTransaction.BeginAsync();
-        await using var locking = await OtherTransaction.BeginAsync();
+        await using var adding = await OtherTransaction.BeginAsync(CoreFixture.DatabaseName);
+        await using var locking = await OtherTransaction.BeginAsync(CoreFixture.DatabaseName);
 
         await core.Run<FrostDbContext>(async db =>
         {
