@@ -1,4 +1,5 @@
 using Frost.Core;
+using Frost.Core.Database;
 using Frost.Web.Bff.Accounts;
 using Frost.Web.Bff.Common;
 using Microsoft.AspNetCore.Authentication;
@@ -59,5 +60,8 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapAccountEndpoints();
+
+// 要求を受け付け始める前に、データベースの準備を済ませる
+await app.Services.GetRequiredService<DatabaseWarmup>().RunAsync();
 
 app.Run();
