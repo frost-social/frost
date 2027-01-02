@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Frost.Core.Tests.Database;
 
 /// <summary>
-/// Frost.Core/Database/schema.sql が、EF Core のモデルから作ったテーブルの定義（CREATE TABLE の SQL）と一致するかを確かめる。
-/// テーブルの定義を変えたら、schema.sql も書き直す。環境変数 FROST_UPDATE_SCHEMA=1 を付けてこのテストを動かすと、書き直される。
+/// Frost.Core/Database/schema.sql が、EF Core のモデルから作ったテーブルスキーマ（CREATE TABLE の SQL）と一致するかを確かめる。
+/// テーブルスキーマを変えたら、schema.sql も書き直す。環境変数 FROST_UPDATE_SCHEMA=1 を付けてこのテストを動かすと、書き直される。
 /// </summary>
 public class SchemaTests
 {
@@ -26,7 +26,7 @@ public class SchemaTests
         Assert.True(File.Exists(path), $"{path} がありません。{UpdateVariable}=1 を付けてテストを動かすと作られます。");
         var actual = File.ReadAllText(path).ReplaceLineEndings("\n");
         Assert.True(expected == actual,
-            $"schema.sql がテーブルの定義と合っていません。{UpdateVariable}=1 を付けてテストを動かすと書き直されます。");
+            $"schema.sql がテーブルスキーマと合っていません。{UpdateVariable}=1 を付けてテストを動かすと書き直されます。");
     }
 
     private static string GenerateSchema()
@@ -40,7 +40,7 @@ public class SchemaTests
         var script = db.Database.GenerateCreateScript().ReplaceLineEndings("\n").Trim();
         return $"""
             -- このファイルは自動で作られる。手で書き換えない。
-            -- EF Core のモデル（Server/Frost.Core）から作った、すべてのテーブルの定義。
+            -- EF Core のモデル（Server/Frost.Core）から作った、すべてのテーブルスキーマ。
             -- 書き直し方は docs/database.md を見る。
 
             {script}

@@ -5,7 +5,7 @@ namespace Frost.Core.Database;
 
 /// <summary>
 /// すべてのテーブルのインデックス。一意のものも含めて、インデックスはここにだけ書く（[Index] 属性は使わない）。
-/// どのインデックスを、どの処理が使うかは、indexes.md にある。
+/// どのインデックスを、どの処理が使うかは、tables.md にある。
 /// </summary>
 public static class Indexes
 {
