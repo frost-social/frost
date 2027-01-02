@@ -49,8 +49,13 @@ public class FrostAppFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        using var scope = Services.CreateScope();
-        await TestDatabase.RecreateAsync(scope.ServiceProvider.GetRequiredService<FrostDbContext>());
+        // サーバーを起動する前に、データベースを作り直す
+        // ・サーバーは、起動するときにデータベースを検索する
+        // ・Services を使うとサーバーが起動するので、FrostDbContext はここで組み立てる
+        var options = new DbContextOptionsBuilder<FrostDbContext>();
+        FrostDbContext.Configure(options, TestDatabase.ConnectionString(DatabaseName));
+        await using var db = new FrostDbContext(options.Options);
+        await TestDatabase.RecreateAsync(db);
     }
 
     Task IAsyncLifetime.DisposeAsync()
