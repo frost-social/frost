@@ -277,7 +277,7 @@ public class AccountServiceTests(CoreFixture core)
 
         await AssertResendGivesUp(userName, email, async resend =>
         {
-            await using var other = await OtherTransaction.BeginAsync();
+            await using var other = await OtherTransaction.BeginAsync(CoreFixture.DatabaseName);
             await other.ExecuteAsync("SELECT 1 FROM users WHERE user_name = $1 FOR UPDATE", userName);
             await resend();
         });
@@ -409,7 +409,7 @@ public class AccountServiceTests(CoreFixture core)
     /// </summary>
     private async Task AssertLocksUserFirst(string userName, string updateChild, Func<Task> operation)
     {
-        await using var other = await OtherTransaction.BeginAsync();
+        await using var other = await OtherTransaction.BeginAsync(CoreFixture.DatabaseName);
         await other.ExecuteAsync("SELECT 1 FROM users WHERE user_name = $1 FOR UPDATE", userName);
 
         var running = core.Logs.During(operation);

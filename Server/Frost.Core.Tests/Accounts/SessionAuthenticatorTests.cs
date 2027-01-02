@@ -102,7 +102,7 @@ public class SessionAuthenticatorTests(CoreFixture core)
         (Session? Session, bool Extended) result = default;
         var logs = await core.Logs.During(async () =>
         {
-            await using var other = await OtherTransaction.BeginAsync();
+            await using var other = await OtherTransaction.BeginAsync(CoreFixture.DatabaseName);
             await other.ExecuteAsync("SELECT 1 FROM sessions WHERE user_id = $1 FOR UPDATE", userId);
             result = await scope.ServiceProvider.GetRequiredService<SessionAuthenticator>().AuthenticateAsync(token);
         });
